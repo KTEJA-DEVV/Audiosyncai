@@ -1,0 +1,146 @@
+import { useEffect, useState, useCallback } from 'react';
+import { useSocket } from '@/context/SocketContext';
+
+export interface SessionUpdate {
+  session: {
+    id: string;
+    title: string;
+    isLive: boolean;
+    currentElementIndex: number;
+    stats: {
+      totalVotes: number;
+      uniqueVoters: number;
+      averageRating: number;
+      views: number;
+      activeUsers: number;
+    };
+    elements: any[];
+    producer: {
+      id: string;
+      username: string;
+      avatar?: string;
+    };
+  };
+  voteStats: any[];
+  timestamp: string;
+}
+
+export interface SessionUserEvent {
+  userId: string;
+  sessionId: string;
+  timestamp: string;
+}
+
+export interface SessionStatusEvent {
+  sessionId: string;
+  status: 'started' | 'ended' | 'paused' | 'resumed';
+  timestamp: string;
+}
+
+export const useSessionSocket = (sessionId: string | null) => {
+  const { socket, isConnected } = useSocket();
+  const [sessionUpdate, setSessionUpdate] = useState<SessionUpdate | null>(null);
+  const [activeUsers, setActiveUsers] = useState(0);
+  const [userJoined, setUserJoined] = useState<SessionUserEvent | null>(null);
+  const [userLeft, setUserLeft] = useState<SessionUserEvent | null>(null);
+  const [statusChange, setStatusChange] = useState<SessionStatusEvent | null>(null);
+
+  // Join session room
+  const joinSession = useCallback(() => {
+    if (socket && sessionId && isConnected) {
+      socket.emit('session:join', { sessionId });
+    }
+  }, [socket, sessionId, isConnected]);
+
+  // Leave session room
+  const leaveSession = useCallback(() => {
+    if (socket && sessionId) {
+      socket.emit('session:leave', { sessionId });
+    }
+  }, [socket, sessionId]);
+
+  // Request session update
+  const requestUpdate = useCallback(() => {
+    if (socket && sessionId && isConnected) {
+      socket.emit('session:request-update', { sessionId });
+    }
+  }, [socket, sessionId, isConnected]);
+
+  // Join session when connected
+  useEffect(() => {
+    if (isConnected && sessionId) {
+      joinSession();
+      requestUpdate();
+    }
+
+    return () => {
+      if (sessionId) {
+        leaveSession();
+      }
+    };
+  }, [isConnected, sessionId, joinSession, leaveSession, requestUpdate]);
+
+  // Listen to session events
+  useEffect(() => {
+    if (!socket || !sessionId) return;
+
+    const handleSessionUpdate = (update: SessionUpdate) => {
+      if (update.session.id === sessionId) {
+        setSessionUpdate(update);
+        setActiveUsers(update.session.stats.activeUsers);
+      }
+    };
+
+    const handleUserJoined = (event: SessionUserEvent) => {
+      if (event.sessionId === sessionId) {
+        setUserJoined(event);
+        // Clear after animation
+        setTimeout(() => setUserJoined(null), 300);
+      }
+    };
+
+    const handleUserLeft = (event: SessionUserEvent) => {
+      if (event.sessionId === sessionId) {
+        setUserLeft(event);
+        // Clear after animation
+        setTimeout(() => setUserLeft(null), 300);
+      }
+    };
+
+    const handleStatusChange = (event: SessionStatusEvent) => {
+      if (event.sessionId === sessionId) {
+        setStatusChange(event);
+        // Request update after status change
+        setTimeout(() => requestUpdate(), 100);
+        // Clear after handling
+        setTimeout(() => setStatusChange(null), 500);
+      }
+    };
+
+    socket.on('session:update', handleSessionUpdate);
+    socket.on('session:user-joined', handleUserJoined);
+    socket.on('session:user-left', handleUserLeft);
+    socket.on('session:status-changed', handleStatusChange);
+
+    return () => {
+      socket.off('session:update', handleSessionUpdate);
+      socket.off('session:user-joined', handleUserJoined);
+      socket.off('session:user-left', handleUserLeft);
+      socket.off('session:status-changed', handleStatusChange);
+    };
+  }, [socket, sessionId, requestUpdate]);
+
+  return {
+    sessionUpdate,
+    activeUsers,
+    userJoined,
+    userLeft,
+    statusChange,
+    joinSession,
+    leaveSession,
+    requestUpdate,
+  };
+};
+
+export default useSessionSocket;
+

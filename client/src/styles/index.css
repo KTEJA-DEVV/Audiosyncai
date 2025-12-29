@@ -1,0 +1,115 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Safe area support for iOS */
+@supports (padding: max(0px)) {
+  .safe-area-top {
+    padding-top: max(env(safe-area-inset-top), 0px);
+  }
+  .safe-area-bottom {
+    padding-bottom: max(env(safe-area-inset-bottom), 0px);
+  }
+  .safe-area-left {
+    padding-left: max(env(safe-area-inset-left), 0px);
+  }
+  .safe-area-right {
+    padding-right: max(env(safe-area-inset-right), 0px);
+  }
+}
+
+@layer base {
+  :root {
+    /* CSS Variables for Calm Tech Theme */
+    --color-background: #0E1116;
+    --color-surface: #151A21;
+    --color-surface-elevated: #1A2028;
+    --color-border: #222A35;
+    --color-border-subtle: #1C2330;
+    --color-accent: #3ED6C2;
+    --color-accent-hover: #35BFB0;
+    --color-accent-muted: rgba(62, 214, 194, 0.15);
+    --color-accent-glow: rgba(62, 214, 194, 0.3);
+    --color-text-primary: #E6EAF0;
+    --color-text-secondary: #9AA4B2;
+    --color-text-muted: #6B7280;
+  }
+
+  * {
+    @apply border-border-subtle;
+  }
+
+  body {
+    @apply bg-background text-text-primary font-sans antialiased;
+    font-size: 14px;
+    line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Focus states - subtle accent outline */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-background;
+    outline-offset: 2px;
+  }
+
+  /* Scrollbar styling - minimal */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-surface;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-border-subtle;
+  }
+
+  /* Selection */
+  ::selection {
+    @apply bg-accent-muted text-text-primary;
+  }
+}
+
+@layer components {
+  /* Minimal button base */
+  .btn-base {
+    @apply inline-flex items-center justify-center rounded-md font-medium transition-all duration-200;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2;
+    @apply disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  /* Card base */
+  .card-base {
+    @apply bg-surface border border-border rounded-lg p-card;
+  }
+
+  /* Input base */
+  .input-base {
+    @apply w-full bg-surface border border-border rounded-md px-3 py-2;
+    @apply text-text-primary placeholder:text-text-muted;
+    @apply focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent;
+    @apply transition-all duration-200;
+  }
+}
+
+@layer utilities {
+  /* Text utilities */
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
