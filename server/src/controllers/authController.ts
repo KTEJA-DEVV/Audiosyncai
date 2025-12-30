@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { validationResult, body } from 'express-validator';
 import User from '../models/User.model';
-import { generateToken } from '../utils/jwt';
+import RefreshToken from '../models/RefreshToken.model';
+import { generateTokenPair, generateAccessToken } from '../utils/jwt';
 import { AuthRequest } from '../middleware/auth';
 
 // Validation rules
@@ -82,14 +83,38 @@ export const register = async (
 
     await user.save();
 
-    // Generate token
-    const token = generateToken({
+    // Generate token pair
+    const tokens = generateTokenPair({
       id: user._id.toString(),
       email: user.email,
       role: user.role,
     });
 
-    // Return user data (password is excluded by schema)
+    // Create refresh token document
+    const refreshTokenExpires = new Date();
+    refreshTokenExpires.setDate(
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+    );
+
+    const refreshTokenDoc = new RefreshToken({
+      userId: user._id,
+      token: tokens.refreshToken,
+      expiresAt: refreshTokenExpires,
+      ipAddress: req.ip || req.socket.remoteAddress,
+      userAgent: req.get('user-agent'),
+    });
+    await refreshTokenDoc.save();
+
+    // Set refresh token as httpOnly cookie
+    res.cookie('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      path: '/api/auth',
+    });
+
+    // Return user data and access token
     res.status(201).json({
       success: true,
       data: {
@@ -101,7 +126,7 @@ export const register = async (
           avatar: user.avatar,
           createdAt: user.createdAt,
         },
-        token,
+        accessToken: tokens.accessToken,
       },
     });
   } catch (error) {
@@ -162,11 +187,35 @@ export const login = async (
     user.lastLoginAt = new Date();
     await user.save();
 
-    // Generate token
-    const token = generateToken({
+    // Generate token pair
+    const tokens = generateTokenPair({
       id: user._id.toString(),
       email: user.email,
       role: user.role,
+    });
+
+    // Create refresh token document
+    const refreshTokenExpires = new Date();
+    refreshTokenExpires.setDate(
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+    );
+
+    const refreshTokenDoc = new RefreshToken({
+      userId: user._id,
+      token: tokens.refreshToken,
+      expiresAt: refreshTokenExpires,
+      ipAddress: req.ip || req.socket.remoteAddress,
+      userAgent: req.get('user-agent'),
+    });
+    await refreshTokenDoc.save();
+
+    // Set refresh token as httpOnly cookie
+    res.cookie('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      path: '/api/auth',
     });
 
     res.json({
@@ -180,7 +229,7 @@ export const login = async (
           avatar: user.avatar,
           createdAt: user.createdAt,
         },
-        token,
+        accessToken: tokens.accessToken,
       },
     });
   } catch (error) {
@@ -246,29 +295,149 @@ export const oauthCallback = async (
       return;
     }
 
-    // Generate token
-    const token = generateToken({
+    // Generate token pair
+    const tokens = generateTokenPair({
       id: user._id.toString(),
       email: user.email,
       role: user.role,
     });
 
-    // Redirect to frontend with token
+    // Create refresh token document
+    const refreshTokenExpires = new Date();
+    refreshTokenExpires.setDate(
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+    );
+
+    const refreshTokenDoc = new RefreshToken({
+      userId: user._id,
+      token: tokens.refreshToken,
+      expiresAt: refreshTokenExpires,
+      ipAddress: req.ip || req.socket.remoteAddress,
+      userAgent: req.get('user-agent'),
+    });
+    await refreshTokenDoc.save();
+
+    // Set refresh token as httpOnly cookie
+    res.cookie('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      path: '/api/auth',
+    });
+
+    // Redirect to frontend with access token
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
-    res.redirect(`${frontendUrl}/auth/callback?token=${token}`);
+    res.redirect(`${frontendUrl}/auth/callback?token=${tokens.accessToken}`);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Refresh access token using refresh token
+ */
+export const refreshToken = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const refreshTokenDoc = (req as any).refreshToken;
+    if (!refreshTokenDoc) {
+      res.status(401).json({
+        success: false,
+        error: { message: 'Refresh token required' },
+      });
+      return;
+    }
+
+    // Get user
+    const user = await User.findById(refreshTokenDoc.userId);
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        error: { message: 'User not found' },
+      });
+      return;
+    }
+
+    // Generate new access token
+    const accessToken = generateAccessToken({
+      id: user._id.toString(),
+      email: user.email,
+      role: user.role,
+    });
+
+    // Optionally rotate refresh token (security best practice)
+    if (process.env.REFRESH_TOKEN_ROTATION === 'true') {
+      // Revoke old token
+      await refreshTokenDoc.revoke();
+
+      // Generate new refresh token
+      const newRefreshToken = require('../utils/jwt').generateRefreshToken();
+      const refreshTokenExpires = new Date();
+      refreshTokenExpires.setDate(
+        refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+      );
+
+      const newRefreshTokenDoc = new RefreshToken({
+        userId: user._id,
+        token: newRefreshToken,
+        expiresAt: refreshTokenExpires,
+        ipAddress: req.ip || req.socket.remoteAddress,
+        userAgent: req.get('user-agent'),
+      });
+      await newRefreshTokenDoc.save();
+
+      // Set new refresh token cookie
+      res.cookie('refreshToken', newRefreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        maxAge: 30 * 24 * 60 * 60 * 1000,
+        path: '/api/auth',
+      });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        accessToken,
+      },
+    });
   } catch (error) {
     next(error);
   }
 };
 
 export const logout = async (
-  req: Request,
+  req: AuthRequest,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
-    // JWT is stateless, so we just return success
-    // Client should remove token from storage
+    // Revoke refresh token if present
+    const token = req.cookies?.refreshToken || req.body?.refreshToken;
+    if (token) {
+      const RefreshToken = (await import('../models/RefreshToken.model')).default;
+      const refreshTokenDoc = await RefreshToken.findByToken(token);
+      if (refreshTokenDoc) {
+        await refreshTokenDoc.revoke();
+      }
+    }
+
+    // Revoke all tokens for user if requested
+    if (req.user && req.body?.revokeAll) {
+      const RefreshToken = (await import('../models/RefreshToken.model')).default;
+      await RefreshToken.revokeAllForUser(req.user.id);
+    }
+
+    // Clear refresh token cookie
+    res.clearCookie('refreshToken', {
+      path: '/api/auth',
+    });
+
     res.json({
       success: true,
       message: 'Logged out successfully',

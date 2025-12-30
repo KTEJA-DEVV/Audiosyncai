@@ -4,6 +4,10 @@ import Layout from '@/components/layout/Layout';
 import DashboardStats from '@/components/producer/DashboardStats';
 import SessionsList from '@/components/producer/SessionsList';
 import RecentSongsWidget from '@/components/producer/RecentSongsWidget';
+import { statsService, DashboardStats as DashboardStatsType } from '@/services/statsService';
+import { sessionService, Session } from '@/services/sessionService';
+import LoadingState from '@/components/shared/LoadingState';
+import ErrorMessage from '@/components/shared/ErrorMessage';
 
 /**
  * Dashboard - Producer dashboard page
@@ -11,73 +15,79 @@ import RecentSongsWidget from '@/components/producer/RecentSongsWidget';
  */
 const Dashboard = () => {
   const { user } = useAuth();
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<DashboardStatsType>({
     activeSessions: 0,
+    totalSessions: 0,
     totalSongs: 0,
     totalVotes: 0,
     participants: 0,
+    recentActivity: {
+      sessions: 0,
+      songs: 0,
+    },
+    averages: {
+      votesPerSession: 0,
+    },
   });
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
   const [recentSongs, setRecentSongs] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchDashboardData = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+
+      // Fetch stats and sessions in parallel
+      const [statsData, sessionsData] = await Promise.all([
+        statsService.getDashboardStats(),
+        sessionService.listSessions(1, 10, 'all'),
+      ]);
+
+      setStats(statsData);
+      setSessions(sessionsData.sessions);
+
+      // TODO: Fetch recent songs when song API is available
+      setRecentSongs([]);
+    } catch (err: any) {
+      console.error('Failed to fetch dashboard data:', err);
+      setError(err.response?.data?.error?.message || 'Failed to load dashboard data');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    // TODO: Replace with actual API calls
-    const fetchDashboardData = async () => {
-      try {
-        // Mock data for now
-        setStats({
-          activeSessions: 3,
-          totalSongs: 12,
-          totalVotes: 245,
-          participants: 18,
-        });
-
-        setSessions([
-          {
-            id: '1',
-            title: 'Electronic Vibes Session',
-            createdAt: new Date().toISOString(),
-            participantCount: 8,
-            status: 'active',
-          },
-          {
-            id: '2',
-            title: 'Hip Hop Collaboration',
-            createdAt: new Date(Date.now() - 86400000).toISOString(),
-            participantCount: 12,
-            status: 'ended',
-          },
-        ]);
-
-        setRecentSongs([
-          {
-            id: '1',
-            name: 'Midnight Dreams',
-            tag: 'ELC-001',
-            createdAt: new Date().toISOString(),
-          },
-          {
-            id: '2',
-            name: 'Urban Flow',
-            tag: 'HH-002',
-            createdAt: new Date(Date.now() - 86400000).toISOString(),
-          },
-        ]);
-      } catch (error) {
-        console.error('Failed to fetch dashboard data:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchDashboardData();
-  }, []);
+    if (user) {
+      fetchDashboardData();
+    }
+  }, [user]);
 
   const handleSessionCreated = () => {
     // Refresh sessions list
-    // TODO: Refetch sessions
+    fetchDashboardData();
   };
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <div className="max-w-[1200px] mx-auto px-4 md:px-8 py-8">
+          <LoadingState variant="skeleton" skeletonCount={5} />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error) {
+    return (
+      <Layout>
+        <div className="max-w-[1200px] mx-auto px-4 md:px-8 py-8">
+          <ErrorMessage message={error} onRetry={fetchDashboardData} />
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -118,4 +128,3 @@ const Dashboard = () => {
 };
 
 export default Dashboard;
-

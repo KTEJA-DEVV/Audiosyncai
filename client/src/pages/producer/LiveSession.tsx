@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import SessionHeader from '@/components/producer/SessionHeader';
@@ -9,7 +9,11 @@ import LiveFeedbackPanel from '@/components/producer/LiveFeedbackPanel';
 import SessionControlBar from '@/components/producer/SessionControlBar';
 import SaveSongModal from '@/components/producer/SaveSongModal';
 import AIInsightsPanel from '@/components/producer/AIInsightsPanel';
-import { useSessionSocket } from '@/hooks/useSessionSocket';
+import LiveSessionLayout from '@/components/producer/LiveSessionLayout';
+import { useProducerSession } from '@/hooks/useProducerSession';
+import LoadingState from '@/components/shared/LoadingState';
+import ErrorMessage from '@/components/shared/ErrorMessage';
+import { EmptyState } from '@/components/ui';
 
 /**
  * LiveSession - Producer live session interface
@@ -18,76 +22,140 @@ import { useSessionSocket } from '@/hooks/useSessionSocket';
 const LiveSession = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
-  const [sessionStatus, setSessionStatus] = useState<'waiting' | 'active' | 'paused' | 'ended'>('waiting');
-  const [sessionName, setSessionName] = useState('My Session');
   const [playingElementId, setPlayingElementId] = useState<string | null>(null);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [selectedElements, setSelectedElements] = useState<any[]>([]);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
 
-  // Mock data - replace with actual API calls
-  const [elements] = useState([
-    { id: '1', name: 'Kick Drum', type: 'drums', voteCount: 12, isActive: true },
-    { id: '2', name: 'Bass Line', type: 'bass', voteCount: 8, isActive: true },
-    { id: '3', name: 'Melody', type: 'melody', voteCount: 15, isActive: false },
-  ]);
+  // Use producer session hook
+  const {
+    session,
+    status,
+    isLoading,
+    error,
+    activeUsers,
+    voteStats,
+    feedbackMessages,
+    sentiment,
+    startSession,
+    pauseSession,
+    resumeSession,
+    endSession,
+    updateElementStatus,
+    saveSong,
+    updateSessionName,
+  } = useProducerSession(sessionId || null);
 
-  const [voteResults] = useState([
-    { elementId: '1', elementName: 'Kick Drum', type: 'drums', upvotes: 15, downvotes: 3, netScore: 12 },
-    { elementId: '2', elementName: 'Bass Line', type: 'bass', upvotes: 10, downvotes: 2, netScore: 8 },
-    { elementId: '3', elementName: 'Melody', type: 'melody', upvotes: 18, downvotes: 3, netScore: 15 },
-  ]);
+  // Convert vote stats to vote results format
+  const voteResults = useMemo(() => {
+    if (!voteStats || voteStats.size === 0) return [];
 
-  const [participants] = useState([
-    { id: '1', username: 'User1', isOnline: true, votesCast: 5 },
-    { id: '2', username: 'User2', isOnline: true, votesCast: 3 },
-    { id: '3', username: 'User3', isOnline: false, votesCast: 2 },
-  ]);
+    return Array.from(voteStats.values()).map((stat: any) => {
+      // Calculate upvotes and downvotes from average value
+      const upvotes = stat.positiveVotes || 0;
+      const downvotes = stat.negativeVotes || 0;
+      const netScore = upvotes - downvotes;
 
-  const [keywords] = useState([
-    { word: 'kick', count: 12 },
-    { word: 'bass', count: 8 },
-    { word: 'love it', count: 6 },
-  ]);
+      return {
+        elementId: stat.elementId,
+        elementName: `Element ${stat.elementId}`, // Would need element name from session
+        type: 'other' as const, // Would need type from element
+        upvotes,
+        downvotes,
+        netScore,
+      };
+    });
+  }, [voteStats]);
+
+  // Extract keywords from feedback
+  const keywords = useMemo(() => {
+    // Simple keyword extraction from feedback messages
+    const wordCounts: Record<string, number> = {};
+    feedbackMessages.forEach((msg: any) => {
+      const words = msg.content.toLowerCase().split(/\s+/);
+      words.forEach((word: string) => {
+        if (word.length > 3) {
+          wordCounts[word] = (wordCounts[word] || 0) + 1;
+        }
+      });
+    });
+    return Object.entries(wordCounts)
+      .map(([word, count]) => ({ word, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+  }, [feedbackMessages]);
+
+  // Get elements from session
+  const elements = useMemo(() => {
+    if (!session?.elements || !Array.isArray(session.elements)) return [];
+    
+    return session.elements.map((element: any) => ({
+      id: element._id || element.id,
+      name: element.title || element.name || 'Untitled',
+      type: element.category || 'other',
+      voteCount: voteStats?.get(element._id || element.id)?.totalVotes || 0,
+      isActive: true, // Would need to track active state
+    }));
+  }, [session, voteStats]);
+
+  // Mock participants (would come from session.participants)
+  const participants = useMemo(() => {
+    if (!session?.participants) return [];
+    return session.participants.map((p: any) => ({
+      id: p.userId?.toString() || p.userId,
+      username: 'User', // Would need to populate user info
+      isOnline: p.isActive || false,
+      votesCast: 0, // Would need to calculate
+    }));
+  }, [session]);
 
   const hasVotes = voteResults.some((r: any) => r.upvotes > 0 || r.downvotes > 0);
 
-  // Use WebSocket hooks
-  const { activeUsers } = useSessionSocket(sessionId || null);
-
-  const handleStart = () => {
-    setSessionStatus('active');
-    // TODO: API call to start session
+  const handleStart = async () => {
+    try {
+      await startSession();
+    } catch (error) {
+      // Error handled by hook
+    }
   };
 
-  const handlePause = () => {
-    setSessionStatus('paused');
-    // TODO: API call to pause session
+  const handlePause = async () => {
+    try {
+      await pauseSession();
+    } catch (error) {
+      // Error handled by hook
+    }
   };
 
-  const handleResume = () => {
-    setSessionStatus('active');
-    // TODO: API call to resume session
+  const handleResume = async () => {
+    try {
+      await resumeSession();
+    } catch (error) {
+      // Error handled by hook
+    }
   };
 
-  const handleEnd = () => {
+  const handleEnd = async () => {
     if (window.confirm('Are you sure you want to end this session?')) {
-      setSessionStatus('ended');
-      // TODO: API call to end session
-      navigate('/dashboard');
+      try {
+        await endSession();
+        navigate('/dashboard');
+      } catch (error) {
+        // Error handled by hook
+      }
     }
   };
 
   const handleSaveSong = () => {
     // Get active elements
-    const active = elements.filter((e) => e.isActive);
+    const active = elements.filter((e: any) => e.isActive);
     setSelectedElements(active);
     setIsSaveModalOpen(true);
   };
 
   const handlePlay = (elementId: string) => {
     setPlayingElementId(elementId);
-    // TODO: Play audio
+    // TODO: Play audio using useAudioPlayer hook
   };
 
   const handlePauseElement = () => {
@@ -95,17 +163,91 @@ const LiveSession = () => {
     // TODO: Pause audio
   };
 
+  const handleSaveSongConfirm = async (songName: string, elementIds: string[]) => {
+    try {
+      await saveSong(songName, '', elementIds);
+      setIsSaveModalOpen(false);
+    } catch (error) {
+      // Error handled by hook
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <div className="h-screen flex items-center justify-center">
+          <LoadingState variant="spinner" size="lg" message="Loading session..." />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error) {
+    return (
+      <Layout>
+        <div className="h-screen flex items-center justify-center px-4">
+          <ErrorMessage message={error} onRetry={() => window.location.reload()} />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Layout>
+        <div className="h-screen flex items-center justify-center px-4">
+          <EmptyState
+            title="Session not found"
+            description="The session you're looking for doesn't exist or has been deleted."
+          />
+        </div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
-      <div className="h-screen flex flex-col bg-background">
+      <LiveSessionLayout
+        leftPanel={
+          <LiveElementsPanel
+            elements={elements}
+            playingElementId={playingElementId}
+            onPlay={handlePlay}
+            onPause={handlePauseElement}
+            onToggleActive={(id: string) => {
+              updateElementStatus(id, 'active');
+            }}
+          />
+        }
+        centerPanel={
+          <LiveFeedbackPanel
+            keywords={keywords}
+            messages={feedbackMessages}
+            sentiment={sentiment}
+          />
+        }
+        rightPanel={
+          <>
+            <div className="flex-1 min-h-0">
+              <LiveVoteResultsPanel voteResults={voteResults} />
+            </div>
+            <div className="flex-1 min-h-0 border-t border-border">
+              <LiveParticipantsPanel
+                participants={participants}
+                inviteCode={session.inviteCode || ''}
+              />
+            </div>
+          </>
+        }
+      >
         {/* Header */}
         <SessionHeader
-          sessionName={sessionName}
-          status={sessionStatus}
+          sessionName={session.title}
+          status={status}
           participantCount={activeUsers || participants.length}
-          inviteCode="ABCD1234"
+          inviteCode={session.inviteCode || ''}
           hasVotes={hasVotes}
-          onNameChange={setSessionName}
+          onNameChange={updateSessionName}
           onStart={handleStart}
           onPause={handlePause}
           onResume={handleResume}
@@ -113,109 +255,41 @@ const LiveSession = () => {
           onSaveSong={handleSaveSong}
           onToggleInsights={() => setIsInsightsOpen(!isInsightsOpen)}
         />
+      </LiveSessionLayout>
 
-        {/* Main Content - 3 Column Layout */}
-        <div className="flex-1 flex overflow-hidden">
-          {/* Left: Elements Panel */}
-          <div className="hidden md:block w-[280px] flex-shrink-0">
-            <LiveElementsPanel
-              elements={elements}
-              playingElementId={playingElementId}
-              onPlay={handlePlay}
-              onPause={handlePauseElement}
-              onToggleActive={(id: string) => {
-                // TODO: Toggle active state
-                console.log('Toggle active:', id);
-              }}
-            />
-          </div>
+      {/* Mobile Control Bar */}
+      <SessionControlBar
+        isPlaying={status === 'active'}
+        onPlayPause={() => {
+          if (status === 'active') {
+            handlePause();
+          } else if (status === 'paused') {
+            handleResume();
+          } else {
+            handleStart();
+          }
+        }}
+        onSaveSong={handleSaveSong}
+        onEndSession={handleEnd}
+        hasVotes={hasVotes}
+      />
 
-          {/* Center: Feedback Panel */}
-          <div className="flex-1 min-w-0 overflow-hidden">
-            <LiveFeedbackPanel
-              keywords={keywords}
-              messages={[]}
-              sentiment={{ positive: 15, negative: 3 }}
-            />
-          </div>
+      {/* Save Song Modal */}
+      <SaveSongModal
+        isOpen={isSaveModalOpen}
+        onClose={() => setIsSaveModalOpen(false)}
+        selectedElements={selectedElements}
+        onSave={handleSaveSongConfirm}
+      />
 
-          {/* Right: Votes + Participants */}
-          <div className="hidden lg:flex w-[320px] flex-shrink-0">
-            <div className="flex-1 flex flex-col border-l border-border">
-              {/* Vote Results */}
-              <div className="flex-1 min-h-0">
-                <LiveVoteResultsPanel voteResults={voteResults} />
-              </div>
-              {/* Participants */}
-              <div className="flex-1 min-h-0 border-t border-border">
-                <LiveParticipantsPanel
-                  participants={participants}
-                  inviteCode="ABCD1234"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Control Bar */}
-        <SessionControlBar
-          isPlaying={sessionStatus === 'active'}
-          onPlayPause={() => {
-            if (sessionStatus === 'active') {
-              handlePause();
-            } else if (sessionStatus === 'paused') {
-              handleResume();
-            } else {
-              handleStart();
-            }
-          }}
-          onSaveSong={handleSaveSong}
-          onEndSession={handleEnd}
-          hasVotes={hasVotes}
-        />
-
-        {/* Save Song Modal */}
-        <SaveSongModal
-          isOpen={isSaveModalOpen}
-          onClose={() => setIsSaveModalOpen(false)}
-          selectedElements={selectedElements}
-          onSave={(songName, elementIds) => {
-            // TODO: API call to save song
-            console.log('Save song:', songName, elementIds);
-          }}
-        />
-
-        {/* AI Insights Panel */}
+      {/* AI Insights Panel */}
+      {isInsightsOpen && sessionId && (
         <AIInsightsPanel
-          isOpen={isInsightsOpen}
-          onClose={() => setIsInsightsOpen(false)}
-          insights={[
-            {
-              id: '1',
-              type: 'recommendation',
-              title: "Use 'Kick #3' for drums",
-              description: '85% approval, highest engagement in category',
-              actionLabel: 'Apply',
-              onAction: () => console.log('Apply recommendation'),
-              onDismiss: () => console.log('Dismiss'),
-            },
-            {
-              id: '2',
-              type: 'alert',
-              title: 'Low engagement on Melody',
-              description: 'Consider switching to a different element',
-              onDismiss: () => console.log('Dismiss'),
-            },
-          ]}
-          onRefresh={() => {
-            // TODO: Refresh insights
-            console.log('Refresh insights');
-          }}
+          sessionId={sessionId}
         />
-      </div>
+      )}
     </Layout>
   );
 };
 
 export default LiveSession;
-

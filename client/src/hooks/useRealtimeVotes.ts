@@ -28,7 +28,7 @@ export const useRealtimeVotes = (sessionId: string | null) => {
   const castVote = useCallback(
     (elementId: string, value: number) => {
       if (socket && sessionId && isConnected) {
-        socket.emit('vote:cast', {
+        socket.emit('cast_vote', {
           sessionId,
           elementId,
           value,
@@ -44,14 +44,14 @@ export const useRealtimeVotes = (sessionId: string | null) => {
 
     const handleVoteUpdate = (update: VoteUpdate) => {
       if (update.sessionId === sessionId) {
-        setVoteUpdates((prev) => [...prev, update]);
+        setVoteUpdates((prev: VoteUpdate[]) => [...prev, update]);
         
         // Flash effect for the element
         setFlashElement(update.elementId);
         setTimeout(() => setFlashElement(null), 300);
 
         // Clear old updates (keep last 50)
-        setVoteUpdates((prev) => prev.slice(-50));
+        setVoteUpdates((prev: VoteUpdate[]) => prev.slice(-50));
       }
     };
 
@@ -68,14 +68,26 @@ export const useRealtimeVotes = (sessionId: string | null) => {
             uniqueVoters: stat.uniqueVoters,
           });
         });
-        setVoteStats(statsMap);
+        setVoteStats((prev: Map<string, VoteStats>) => {
+          const newMap = new Map(prev);
+          statsMap.forEach((value, key) => newMap.set(key, value));
+          return newMap;
+        });
       }
     };
 
+    socket.on('vote_update', handleVoteUpdate);
+    socket.on('votes_batch_update', handleSessionUpdate);
+    socket.on('session_state', handleSessionUpdate);
+
+    // Legacy event names for backward compatibility
     socket.on('vote:updated', handleVoteUpdate);
     socket.on('session:update', handleSessionUpdate);
 
     return () => {
+      socket.off('vote_update', handleVoteUpdate);
+      socket.off('votes_batch_update', handleSessionUpdate);
+      socket.off('session_state', handleSessionUpdate);
       socket.off('vote:updated', handleVoteUpdate);
       socket.off('session:update', handleSessionUpdate);
     };

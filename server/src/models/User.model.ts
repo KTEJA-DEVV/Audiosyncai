@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { generateToken } from '../utils/jwt';
 
 export interface IUser extends Document {
   email: string;
@@ -32,12 +33,14 @@ export interface IUser extends Document {
 
   // Instance methods
   comparePassword(candidatePassword: string): Promise<boolean>;
+  generateAuthToken(): string;
   toJSON(): any;
 }
 
 export interface IUserModel extends Model<IUser> {
   findByEmail(email: string): Promise<IUser | null>;
   findByOAuth(provider: string, oauthId: string): Promise<IUser | null>;
+  findByCredentials(email: string, password: string): Promise<IUser | null>;
 }
 
 const UserSchema = new Schema<IUser, IUserModel>(
@@ -194,6 +197,15 @@ UserSchema.methods.comparePassword = async function (
   return bcrypt.compare(candidatePassword, this.password);
 };
 
+// Instance method: Generate authentication token
+UserSchema.methods.generateAuthToken = function (this: IUser): string {
+  return generateToken({
+    id: this._id.toString(),
+    email: this.email,
+    role: this.role,
+  });
+};
+
 // Instance method: Convert to JSON (remove sensitive data)
 UserSchema.methods.toJSON = function () {
   const obj = this.toObject();
@@ -215,6 +227,25 @@ UserSchema.statics.findByOAuth = async function (
   oauthId: string
 ): Promise<IUser | null> {
   return this.findOne({ oauthProvider: provider, oauthId });
+};
+
+// Static method: Find by credentials (email and password)
+UserSchema.statics.findByCredentials = async function (
+  email: string,
+  password: string
+): Promise<IUser | null> {
+  const user = await this.findOne({ email: email.toLowerCase() }).select('+password');
+  
+  if (!user || !user.password) {
+    return null;
+  }
+  
+  const isMatch = await user.comparePassword(password);
+  if (!isMatch) {
+    return null;
+  }
+  
+  return user;
 };
 
 // Post-save middleware: Update stats (can be called from other models)

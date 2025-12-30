@@ -1,10 +1,17 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import { generateInviteCode } from '../utils/db.utils';
 
 export interface ISession extends Document {
   producerId: mongoose.Types.ObjectId;
   title: string;
   description?: string;
   elements: mongoose.Types.ObjectId[];
+  inviteCode: string;
+  participants: Array<{
+    userId: mongoose.Types.ObjectId;
+    joinedAt: Date;
+    isActive: boolean;
+  }>;
   isLive: boolean;
   isArchived: boolean;
   currentElementIndex: number;
@@ -32,12 +39,15 @@ export interface ISession extends Document {
   endSession(): Promise<void>;
   getCurrentElement(): Promise<mongoose.Types.ObjectId | null>;
   updateStats(): Promise<void>;
+  addParticipant(userId: mongoose.Types.ObjectId): Promise<void>;
+  removeParticipant(userId: mongoose.Types.ObjectId): Promise<void>;
 }
 
 export interface ISessionModel extends Model<ISession> {
   findByProducer(producerId: string): Promise<ISession[]>;
   findLiveSessions(): Promise<ISession[]>;
   findPublicSessions(): Promise<ISession[]>;
+  findByInviteCode(inviteCode: string): Promise<ISession | null>;
 }
 
 const SessionSchema = new Schema<ISession, ISessionModel>(
@@ -64,6 +74,31 @@ const SessionSchema = new Schema<ISession, ISessionModel>(
       {
         type: Schema.Types.ObjectId,
         ref: 'Element',
+      },
+    ],
+    inviteCode: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+      uppercase: true,
+      trim: true,
+    },
+    participants: [
+      {
+        userId: {
+          type: Schema.Types.ObjectId,
+          ref: 'User',
+          required: true,
+        },
+        joinedAt: {
+          type: Date,
+          default: Date.now,
+        },
+        isActive: {
+          type: Boolean,
+          default: true,
+        },
       },
     ],
     isLive: {
@@ -153,6 +188,7 @@ SessionSchema.index({ title: 'text', description: 'text' });
 SessionSchema.index({ createdAt: -1 });
 SessionSchema.index({ 'stats.averageRating': -1 });
 SessionSchema.index({ isLive: 1, isArchived: 1, createdAt: -1 });
+SessionSchema.index({ inviteCode: 1 }, { unique: true, sparse: true });
 
 // Virtual: Element count
 SessionSchema.virtual('elementCount').get(function () {
@@ -168,6 +204,23 @@ SessionSchema.virtual('duration').get(function () {
     return Math.floor((Date.now() - this.startedAt.getTime()) / 1000);
   }
   return null;
+});
+
+// Virtual: Active participant count
+SessionSchema.virtual('activeParticipantCount').get(function () {
+  return this.participants.filter((p: any) => p.isActive).length;
+});
+
+// Pre-save middleware: Generate invite code if not present
+SessionSchema.pre('save', async function (next) {
+  if (!this.inviteCode && this.isNew) {
+    try {
+      this.inviteCode = await generateInviteCode();
+    } catch (error: any) {
+      return next(error);
+    }
+  }
+  next();
 });
 
 // Pre-save middleware: Validate currentElementIndex
@@ -283,6 +336,44 @@ SessionSchema.methods.updateStats = async function (): Promise<void> {
   await this.save();
 };
 
+// Instance method: Add participant
+SessionSchema.methods.addParticipant = async function (
+  userId: mongoose.Types.ObjectId
+): Promise<void> {
+  const existingIndex = this.participants.findIndex(
+    (p: any) => p.userId.toString() === userId.toString()
+  );
+  
+  if (existingIndex >= 0) {
+    // Update existing participant
+    this.participants[existingIndex].isActive = true;
+    this.participants[existingIndex].joinedAt = new Date();
+  } else {
+    // Add new participant
+    this.participants.push({
+      userId,
+      joinedAt: new Date(),
+      isActive: true,
+    });
+  }
+  
+  await this.save();
+};
+
+// Instance method: Remove participant
+SessionSchema.methods.removeParticipant = async function (
+  userId: mongoose.Types.ObjectId
+): Promise<void> {
+  const index = this.participants.findIndex(
+    (p: any) => p.userId.toString() === userId.toString()
+  );
+  
+  if (index >= 0) {
+    this.participants[index].isActive = false;
+    await this.save();
+  }
+};
+
 // Static method: Find by producer
 SessionSchema.statics.findByProducer = async function (
   producerId: string
@@ -303,6 +394,13 @@ SessionSchema.statics.findPublicSessions = async function (): Promise<ISession[]
     .populate('producerId', 'username avatar')
     .sort({ 'stats.averageRating': -1, createdAt: -1 })
     .limit(50);
+};
+
+// Static method: Find by invite code
+SessionSchema.statics.findByInviteCode = async function (
+  inviteCode: string
+): Promise<ISession | null> {
+  return this.findOne({ inviteCode: inviteCode.toUpperCase() });
 };
 
 // Post-save middleware: Update producer stats

@@ -6,6 +6,12 @@ export interface AuthenticatedSocket extends Socket {
   userId?: string;
   userEmail?: string;
   userRole?: string;
+  id: string;
+  join: (room: string) => void;
+  leave: (room: string) => void;
+  emit: (event: string, ...args: any[]) => boolean;
+  on: (event: string, listener: (...args: any[]) => void) => void;
+  to: (room: string) => any;
 }
 
 export const socketAuth = async (

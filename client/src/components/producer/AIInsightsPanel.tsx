@@ -1,316 +1,273 @@
 import { useState } from 'react';
-import { RefreshCw, X, ChevronDown, ChevronRight } from 'lucide-react';
-import { Button, Badge } from '../ui';
+import { Card, Button, Badge, Spinner } from '../ui';
+import { useAIInsights } from '@/hooks/useAIInsights';
+import WordCloudDisplay from './WordCloudDisplay';
+import { RefreshCw, TrendingUp, AlertCircle, Lightbulb, BarChart3 } from 'lucide-react';
 import { cn } from '@/utils/cn';
-import { motion, AnimatePresence } from 'framer-motion';
-
-interface Insight {
-  id: string;
-  type: 'recommendation' | 'alert' | 'warning' | 'info';
-  title: string;
-  description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  onDismiss?: () => void;
-}
+import LoadingState from '../shared/LoadingState';
+import ErrorMessage from '../shared/ErrorMessage';
 
 interface AIInsightsPanelProps {
-  isOpen: boolean;
-  onClose: () => void;
-  insights?: Insight[];
-  onRefresh?: () => void;
+  sessionId: string;
   className?: string;
 }
 
 /**
- * AIInsightsPanel - AI insights display
- * Calm Tech: "AI responses in subtly tinted cards, no robot visuals"
+ * AIInsightsPanel - Display AI-generated insights for a session
+ * Calm Tech: Clean, organized insights display
  */
-const AIInsightsPanel = ({
-  isOpen,
-  onClose,
-  insights = [],
-  onRefresh,
-  className,
-}: AIInsightsPanelProps) => {
-  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
+const AIInsightsPanel = ({ sessionId, className }: AIInsightsPanelProps) => {
+  const { insights, votingPatterns, isLoading, error, lastUpdated, refresh } = useAIInsights(
+    sessionId,
+    true // Auto-refresh
+  );
+  const [activeTab, setActiveTab] = useState<'insights' | 'patterns' | 'feedback'>('insights');
 
-  const sections = [
-    { id: 'recommendations', label: 'Recommendations' },
-    { id: 'trends', label: 'Trends' },
-    { id: 'alerts', label: 'Alerts' },
-  ];
-
-  const getInsightsByType = (type: Insight['type']) => {
-    return insights.filter((insight) => {
-      if (type === 'recommendations') return insight.type === 'recommendation';
-      if (type === 'trends') return insight.type === 'info';
-      if (type === 'alerts') return insight.type === 'alert' || insight.type === 'warning';
-      return false;
-    });
-  };
-
-  const toggleSection = (sectionId: string) => {
-    setCollapsedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(sectionId)) {
-        next.delete(sectionId);
-      } else {
-        next.add(sectionId);
-      }
-      return next;
-    });
-  };
-
-  const getCardStyles = (type: Insight['type']) => {
+  const getInsightIcon = (type: string) => {
     switch (type) {
-      case 'recommendation':
-        return 'bg-accent-muted border-none';
+      case 'trend':
+        return <TrendingUp className="w-4 h-4" />;
       case 'alert':
-      case 'warning':
-        return 'bg-warning/15 border-none';
-      case 'info':
-        return 'bg-surface-elevated border-border';
+        return <AlertCircle className="w-4 h-4" />;
+      case 'recommendation':
+        return <Lightbulb className="w-4 h-4" />;
       default:
-        return 'bg-surface-elevated border-border';
+        return <BarChart3 className="w-4 h-4" />;
     }
   };
 
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'high':
+        return 'error';
+      case 'medium':
+        return 'warning';
+      default:
+        return 'default';
+    }
+  };
+
+  if (isLoading && !insights) {
+    return (
+      <Card padding="lg" className={cn(className)}>
+        <LoadingState variant="spinner" message="Loading insights..." />
+      </Card>
+    );
+  }
+
+  if (error && !insights) {
+    return (
+      <Card padding="lg" className={cn(className)}>
+        <ErrorMessage message={error} onRetry={refresh} />
+      </Card>
+    );
+  }
+
+  if (!insights) {
+    return (
+      <Card padding="lg" className={cn(className)}>
+        <p className="text-sm text-text-muted text-center py-4">
+          No insights available yet
+        </p>
+      </Card>
+    );
+  }
+
   return (
-    <>
-      {/* Desktop Drawer */}
-      <div
-        className={cn(
-          'hidden md:flex fixed right-0 top-0 bottom-0 w-[320px] bg-surface border-l border-border flex-col z-[1020] transition-transform duration-200',
-          isOpen ? 'translate-x-0' : 'translate-x-full',
-          className
-        )}
-      >
-        {/* Header */}
-        <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
-          <h2 className="text-md font-medium text-text-primary">Insights</h2>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onRefresh}
-              className="p-0 w-8 h-8"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {sections.map((section) => {
-            const sectionInsights = getInsightsByType(
-              section.id as Insight['type']
-            );
-            const isCollapsed = collapsedSections.has(section.id);
-
-            if (sectionInsights.length === 0) return null;
-
-            return (
-              <div key={section.id} className="space-y-2">
-                {/* Section Header */}
-                <button
-                  onClick={() => toggleSection(section.id)}
-                  className="w-full flex items-center justify-between text-sm font-medium text-text-primary hover:text-accent transition-colors"
-                >
-                  <span>{section.label}</span>
-                  {isCollapsed ? (
-                    <ChevronRight className="w-4 h-4" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4" />
-                  )}
-                </button>
-
-                {/* Insights */}
-                <AnimatePresence>
-                  {!isCollapsed && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.15 }}
-                      className="space-y-2 overflow-hidden"
-                    >
-                      {sectionInsights.map((insight) => (
-                        <div
-                          key={insight.id}
-                          className={cn(
-                            'rounded-lg p-3 space-y-2',
-                            getCardStyles(insight.type)
-                          )}
-                        >
-                          {/* Title */}
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-sm text-text-primary font-medium flex-1">
-                              {insight.title}
-                            </h3>
-                            {insight.onDismiss && (
-                              <button
-                                onClick={insight.onDismiss}
-                                className="text-text-muted hover:text-text-secondary transition-colors flex-shrink-0"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Description */}
-                          <p className="text-sm text-text-secondary">
-                            {insight.description}
-                          </p>
-
-                          {/* Action Button */}
-                          {insight.actionLabel && insight.onAction && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={insight.onAction}
-                              className="mt-2"
-                            >
-                              {insight.actionLabel}
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
-
-          {insights.length === 0 && (
-            <div className="text-center py-8">
-              <p className="text-sm text-text-secondary">No insights yet</p>
-            </div>
+    <Card padding="lg" className={cn(className)}>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg text-text-primary font-display">AI Insights</h2>
+        <div className="flex items-center gap-2">
+          {lastUpdated && (
+            <span className="text-xs text-text-muted">
+              Updated {lastUpdated.toLocaleTimeString()}
+            </span>
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={refresh}
+            isLoading={isLoading}
+            leftIcon={<RefreshCw className="w-4 h-4" />}
+          >
+            Refresh
+          </Button>
         </div>
       </div>
 
-      {/* Mobile Bottom Sheet */}
-      {isOpen && (
-        <>
-          <div
-            className="md:hidden fixed inset-0 bg-background/80 z-[1040]"
-            onClick={onClose}
-          />
-          <div className="md:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-border rounded-t-xl z-[1050] max-h-[80vh] flex flex-col">
-            {/* Header */}
-            <div className="p-4 border-b border-border flex items-center justify-between flex-shrink-0">
-              <h2 className="text-md font-medium text-text-primary">Insights</h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onRefresh}
-                  className="p-0 w-8 h-8"
+      {/* Tabs */}
+      <div className="flex gap-2 mb-4 border-b border-border">
+        <button
+          onClick={() => setActiveTab('insights')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
+            activeTab === 'insights'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          )}
+        >
+          Insights
+        </button>
+        <button
+          onClick={() => setActiveTab('patterns')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
+            activeTab === 'patterns'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          )}
+        >
+          Patterns
+        </button>
+        <button
+          onClick={() => setActiveTab('feedback')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
+            activeTab === 'feedback'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          )}
+        >
+          Feedback
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="space-y-4">
+        {/* Insights Tab */}
+        {activeTab === 'insights' && (
+          <div className="space-y-3">
+            {insights.voting.length === 0 ? (
+              <p className="text-sm text-text-muted text-center py-4">
+                No insights available yet
+              </p>
+            ) : (
+              insights.voting.map((insight, index) => (
+                <div
+                  key={index}
+                  className="p-3 bg-surface-elevated rounded-md border border-border"
                 >
-                  <RefreshCw className="w-4 h-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onClose}
-                  className="p-0 w-8 h-8"
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      {getInsightIcon(insight.type)}
+                      <h3 className="text-sm font-medium text-text-primary">
+                        {insight.title}
+                      </h3>
+                    </div>
+                    <Badge variant={getPriorityColor(insight.priority)}>
+                      {insight.priority}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-text-secondary">{insight.description}</p>
+                  {insight.confidence && (
+                    <div className="mt-2 text-xs text-text-muted">
+                      Confidence: {(insight.confidence * 100).toFixed(0)}%
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Patterns Tab */}
+        {activeTab === 'patterns' && (
+          <div className="space-y-3">
+            {votingPatterns.length === 0 ? (
+              <p className="text-sm text-text-muted text-center py-4">
+                No voting patterns detected yet
+              </p>
+            ) : (
+              votingPatterns.map((pattern, index) => (
+                <div
+                  key={index}
+                  className="p-3 bg-surface-elevated rounded-md border border-border"
                 >
-                  <X className="w-4 h-4" />
-                </Button>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      {getInsightIcon(pattern.type)}
+                      <h3 className="text-sm font-medium text-text-primary">
+                        {pattern.title}
+                      </h3>
+                    </div>
+                    <Badge variant={getPriorityColor(pattern.priority)}>
+                      {pattern.priority}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-text-secondary">{pattern.description}</p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Feedback Tab */}
+        {activeTab === 'feedback' && (
+          <div className="space-y-4">
+            {/* Sentiment */}
+            <div>
+              <h3 className="text-sm text-text-muted uppercase tracking-wide mb-2">
+                Sentiment
+              </h3>
+              <div className="p-3 bg-surface-elevated rounded-md border border-border">
+                <p className="text-sm text-text-secondary mb-2">{insights.feedback.summary}</p>
+                <Badge
+                  variant={
+                    insights.feedback.sentiment === 'positive'
+                      ? 'success'
+                      : insights.feedback.sentiment === 'negative'
+                      ? 'error'
+                      : 'default'
+                  }
+                >
+                  {insights.feedback.sentiment}
+                </Badge>
               </div>
             </div>
 
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {sections.map((section) => {
-                const sectionInsights = getInsightsByType(
-                  section.id as Insight['type']
-                );
-                const isCollapsed = collapsedSections.has(section.id);
+            {/* Keywords */}
+            {insights.feedback.topKeywords.length > 0 && (
+              <WordCloudDisplay
+                keywords={insights.feedback.topKeywords.map((word) => ({
+                  word,
+                  frequency: 1,
+                  relevance: 0.5,
+                }))}
+              />
+            )}
+          </div>
+        )}
 
-                if (sectionInsights.length === 0) return null;
-
-                return (
-                  <div key={section.id} className="space-y-2">
-                    <button
-                      onClick={() => toggleSection(section.id)}
-                      className="w-full flex items-center justify-between text-sm font-medium text-text-primary hover:text-accent transition-colors"
-                    >
-                      <span>{section.label}</span>
-                      {isCollapsed ? (
-                        <ChevronRight className="w-4 h-4" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
-                    </button>
-
-                    <AnimatePresence>
-                      {!isCollapsed && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.15 }}
-                          className="space-y-2 overflow-hidden"
-                        >
-                          {sectionInsights.map((insight) => (
-                            <div
-                              key={insight.id}
-                              className={cn(
-                                'rounded-lg p-3 space-y-2',
-                                getCardStyles(insight.type)
-                              )}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <h3 className="text-sm text-text-primary font-medium flex-1">
-                                  {insight.title}
-                                </h3>
-                                {insight.onDismiss && (
-                                  <button
-                                    onClick={insight.onDismiss}
-                                    className="text-text-muted hover:text-text-secondary transition-colors flex-shrink-0"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                )}
-                              </div>
-                              <p className="text-sm text-text-secondary">
-                                {insight.description}
-                              </p>
-                              {insight.actionLabel && insight.onAction && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={insight.onAction}
-                                  className="mt-2"
-                                >
-                                  {insight.actionLabel}
-                                </Button>
-                              )}
-                            </div>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+        {/* Recommendations */}
+        {insights.recommendations.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-border">
+            <h3 className="text-sm text-text-muted uppercase tracking-wide mb-3">
+              Recommendations
+            </h3>
+            <div className="space-y-2">
+              {insights.recommendations.map((rec, index) => (
+                <div
+                  key={index}
+                  className="p-2 bg-surface-elevated rounded-md border border-border"
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-mono text-text-muted">
+                      Element {rec.elementId.slice(-6)}
+                    </span>
+                    <Badge variant={getPriorityColor(rec.priority)}>
+                      {rec.priority}
+                    </Badge>
                   </div>
-                );
-              })}
-
-              {insights.length === 0 && (
-                <div className="text-center py-8">
-                  <p className="text-sm text-text-secondary">No insights yet</p>
+                  <p className="text-sm text-text-secondary">{rec.reason}</p>
                 </div>
-              )}
+              ))}
             </div>
           </div>
-        </>
-      )}
-    </>
+        )}
+      </div>
+    </Card>
   );
 };
 
 export default AIInsightsPanel;
-

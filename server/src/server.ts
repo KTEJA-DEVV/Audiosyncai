@@ -2,12 +2,13 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
 import { connectDatabase } from './config/database';
 import { initializeSocket } from './config/socket';
 import passport from './config/passport';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import routes from './routes';
 
 // Load environment variables
@@ -47,6 +48,9 @@ if (process.env.NODE_ENV === 'development') {
 } else {
   app.use(morgan('combined'));
 }
+
+// Cookie parser (for refresh tokens)
+app.use(cookieParser());
 
 // Initialize Passport
 app.use(passport.initialize());

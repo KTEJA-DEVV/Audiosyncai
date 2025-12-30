@@ -1,11 +1,9 @@
 import { useSocket as useSocketContext } from '@/context/SocketContext';
 
 /**
- * Hook to access socket instance and connection state
+ * Hook to access socket connection
+ * Re-exports useSocket from SocketContext for convenience
  */
-export const useSocket = () => {
-  return useSocketContext();
-};
+export const useSocket = useSocketContext;
 
 export default useSocket;
-

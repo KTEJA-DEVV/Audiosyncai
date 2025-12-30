@@ -48,21 +48,22 @@ export const useSessionSocket = (sessionId: string | null) => {
   // Join session room
   const joinSession = useCallback(() => {
     if (socket && sessionId && isConnected) {
-      socket.emit('session:join', { sessionId });
+      socket.emit('join_session', { sessionId });
     }
   }, [socket, sessionId, isConnected]);
 
   // Leave session room
   const leaveSession = useCallback(() => {
     if (socket && sessionId) {
-      socket.emit('session:leave', { sessionId });
+      socket.emit('leave_session', { sessionId });
     }
   }, [socket, sessionId]);
 
   // Request session update
   const requestUpdate = useCallback(() => {
     if (socket && sessionId && isConnected) {
-      socket.emit('session:request-update', { sessionId });
+      // Request session state
+      socket.emit('join_session', { sessionId });
     }
   }, [socket, sessionId, isConnected]);
 
@@ -117,12 +118,22 @@ export const useSessionSocket = (sessionId: string | null) => {
       }
     };
 
+    socket.on('session_state', handleSessionUpdate);
+    socket.on('user_joined', handleUserJoined);
+    socket.on('user_left', handleUserLeft);
+    socket.on('session_status_changed', handleStatusChange);
+
+    // Legacy event names for backward compatibility
     socket.on('session:update', handleSessionUpdate);
     socket.on('session:user-joined', handleUserJoined);
     socket.on('session:user-left', handleUserLeft);
     socket.on('session:status-changed', handleStatusChange);
 
     return () => {
+      socket.off('session_state', handleSessionUpdate);
+      socket.off('user_joined', handleUserJoined);
+      socket.off('user_left', handleUserLeft);
+      socket.off('session_status_changed', handleStatusChange);
       socket.off('session:update', handleSessionUpdate);
       socket.off('session:user-joined', handleUserJoined);
       socket.off('session:user-left', handleUserLeft);

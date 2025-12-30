@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Share2, Download, Trash2, Play, Pause } from 'lucide-react';
-import { Modal, Input, Button, Badge } from '../ui';
+import { Modal, Input, Button, Badge, Dropdown } from '../ui';
 import Tabs from '../ui/Tabs';
 import { cn } from '@/utils/cn';
 import AudioPlayer from '../audio/AudioPlayer';
@@ -15,12 +15,21 @@ interface Element {
 }
 
 interface SongDetail {
-  id: string;
-  name: string;
-  tag: string;
+  id?: string;
+  _id?: string;
+  name?: string;
+  title?: string;
+  tag?: string;
   createdAt: string;
-  voteCount: number;
-  participantCount: number;
+  voteCount?: number;
+  voteSummary?: {
+    totalVotes: number;
+    elementBreakdown?: Array<{
+      elementId: string;
+      votes: number;
+    }>;
+  };
+  participantCount?: number;
   audioUrl?: string;
   elements: Element[];
   voteBreakdown?: {
@@ -55,16 +64,20 @@ const SongDetailModal = ({
   onShare,
   onExport,
 }: SongDetailModalProps) => {
+  const songId = song?._id || song?.id || '';
+  const songName = song?.name || song?.title || '';
+  const songTag = song?.tag || '';
+  
   const [isEditing, setIsEditing] = useState(false);
-  const [editedName, setEditedName] = useState(song?.name || '');
-  const [editedTag, setEditedTag] = useState(song?.tag || '');
+  const [editedName, setEditedName] = useState(songName);
+  const [editedTag, setEditedTag] = useState(songTag);
   const [isPlaying, setIsPlaying] = useState(false);
 
   if (!song) return null;
 
   const handleSave = () => {
-    if (editedName.trim() && (editedName !== song.name || editedTag !== song.tag)) {
-      onSave?.(song.id, {
+    if (editedName.trim() && (editedName !== songName || editedTag !== songTag)) {
+      onSave?.(songId, {
         name: editedName.trim(),
         tag: editedTag.trim(),
       });
@@ -75,13 +88,13 @@ const SongDetailModal = ({
 
   const handleDelete = () => {
     if (window.confirm('Are you sure you want to delete this song? This action cannot be undone.')) {
-      onDelete?.(song.id);
+      onDelete?.(songId);
       onClose();
     }
   };
 
   const handleExport = (format: 'json' | 'csv') => {
-    onExport?.(song.id, format);
+    onExport?.(songId, format);
     toast.success(`Exported as ${format.toUpperCase()}`);
   };
 
@@ -114,7 +127,7 @@ const SongDetailModal = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSave();
                     if (e.key === 'Escape') {
-                      setEditedName(song.name);
+                      setEditedName(songName);
                       setIsEditing(false);
                     }
                   }}
@@ -125,7 +138,7 @@ const SongDetailModal = ({
                   className="text-base text-text-primary font-medium cursor-pointer hover:text-accent transition-colors"
                   onClick={() => setIsEditing(true)}
                 >
-                  {song.name}
+                  {songName}
                 </div>
               )}
             </div>
@@ -138,21 +151,23 @@ const SongDetailModal = ({
                   value={editedTag}
                   onChange={(e) => setEditedTag(e.target.value)}
                   onBlur={handleSave}
-                  onKeyDown={(e) => {
+                  onKeyDown={(e: { key: string }) => {
                     if (e.key === 'Enter') handleSave();
                     if (e.key === 'Escape') {
-                      setEditedTag(song.tag);
+                      setEditedTag(songTag);
                       setIsEditing(false);
                     }
                   }}
                 />
               ) : (
-                <div
-                  className="text-sm font-mono text-text-muted cursor-pointer hover:text-accent transition-colors"
-                  onClick={() => setIsEditing(true)}
-                >
-                  {song.tag}
-                </div>
+                songTag ? (
+                  <div
+                    className="text-sm font-mono text-text-muted cursor-pointer hover:text-accent transition-colors"
+                    onClick={() => setIsEditing(true)}
+                  >
+                    {songTag}
+                  </div>
+                ) : null
               )}
             </div>
             <div className="text-xs text-text-muted">
@@ -167,17 +182,19 @@ const SongDetailModal = ({
                 Votes
               </div>
               <div className="text-lg text-text-primary font-medium">
-                {song.voteCount}
+                {song.voteCount || song.voteSummary?.totalVotes || 0}
               </div>
             </div>
-            <div>
-              <div className="text-xs text-text-muted uppercase tracking-wide mb-1">
-                Participants
+            {song.participantCount !== undefined && (
+              <div>
+                <div className="text-xs text-text-muted uppercase tracking-wide mb-1">
+                  Participants
+                </div>
+                <div className="text-lg text-text-primary font-medium">
+                  {song.participantCount}
+                </div>
               </div>
-              <div className="text-lg text-text-primary font-medium">
-                {song.participantCount}
-              </div>
-            </div>
+            )}
           </div>
         </div>
       ),
@@ -305,7 +322,7 @@ const SongDetailModal = ({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onShare?.(song.id)}
+              onClick={() => onShare?.(songId)}
               leftIcon={<Share2 className="w-4 h-4" />}
             >
               Share

@@ -31,6 +31,23 @@ export interface ISong extends Document {
     shares: number;
     downloads: number;
   };
+  aiInsights: Array<{
+    type: 'recommendation' | 'analysis' | 'trend';
+    content: string;
+    confidence?: number;
+    createdAt: Date;
+  }>;
+  voteSummary: {
+    totalVotes: number;
+    averageRating: number;
+    positiveVotes: number;
+    negativeVotes: number;
+    elementBreakdown: Array<{
+      elementId: mongoose.Types.ObjectId;
+      votes: number;
+      averageRating: number;
+    }>;
+  };
   isPublic: boolean;
   isPublished: boolean;
   publishedAt?: Date;
@@ -168,6 +185,67 @@ const SongSchema = new Schema<ISong, ISongModel>(
         type: Number,
         default: 0,
       },
+    },
+    aiInsights: [
+      {
+        type: {
+          type: String,
+          enum: ['recommendation', 'analysis', 'trend'],
+          required: true,
+        },
+        content: {
+          type: String,
+          required: true,
+        },
+        confidence: {
+          type: Number,
+          min: 0,
+          max: 1,
+        },
+        createdAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+    voteSummary: {
+      totalVotes: {
+        type: Number,
+        default: 0,
+      },
+      averageRating: {
+        type: Number,
+        default: 0,
+        min: 0,
+        max: 1,
+      },
+      positiveVotes: {
+        type: Number,
+        default: 0,
+      },
+      negativeVotes: {
+        type: Number,
+        default: 0,
+      },
+      elementBreakdown: [
+        {
+          elementId: {
+            type: Schema.Types.ObjectId,
+            ref: 'Element',
+            required: true,
+          },
+          votes: {
+            type: Number,
+            default: 0,
+          },
+          averageRating: {
+            type: Number,
+            default: 0,
+            min: 0,
+            max: 1,
+          },
+        },
+      ],
     },
     isPublic: {
       type: Boolean,

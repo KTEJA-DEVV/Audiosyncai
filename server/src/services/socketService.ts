@@ -3,14 +3,16 @@ import { AuthenticatedSocket } from '../middleware/socketAuth';
 import Session from '../models/Session.model';
 import Vote from '../models/Vote.model';
 import Element from '../models/Element.model';
-import Notification from '../models/Notification.model';
+import { SessionSocketService } from './sessionSocket.service';
 
 export class SocketService {
   private io: SocketIOServer;
   private sessionRooms: Map<string, Set<string>> = new Map(); // sessionId -> Set of socketIds
+  private sessionSocketService: SessionSocketService;
 
   constructor(io: SocketIOServer) {
     this.io = io;
+    this.sessionSocketService = new SessionSocketService(io);
   }
 
   /**
@@ -24,7 +26,10 @@ export class SocketService {
       socket.join(`user:${socket.userId}`);
     }
 
-    // Session events
+    // Register session-specific handlers
+    this.sessionSocketService.registerHandlers(socket);
+
+    // Legacy event handlers for backward compatibility (map to new events)
     socket.on('session:join', (data: { sessionId: string }) => {
       this.handleJoinSession(socket, data.sessionId);
     });
@@ -280,6 +285,24 @@ export class SocketService {
     const room = `session:${sessionId}`;
     const sockets = await this.io.in(room).fetchSockets();
     return sockets.length;
+  }
+
+  /**
+   * Broadcast element added
+   */
+  async broadcastElementAdded(sessionId: string, element: any): Promise<void> {
+    await this.sessionSocketService.broadcastElementAdded(sessionId, element);
+  }
+
+  /**
+   * Broadcast AI insight
+   */
+  async broadcastAIInsight(sessionId: string, insight: {
+    type: 'recommendation' | 'analysis' | 'trend';
+    content: string;
+    confidence?: number;
+  }): Promise<void> {
+    await this.sessionSocketService.broadcastAIInsight(sessionId, insight);
   }
 }
 

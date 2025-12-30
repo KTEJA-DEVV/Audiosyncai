@@ -1,145 +1,99 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Search } from 'lucide-react';
 import Layout from '@/components/layout/Layout';
 import SongCard from '@/components/producer/SongCard';
 import SongDetailModal from '@/components/producer/SongDetailModal';
+import SongShareModal from '@/components/producer/SongShareModal';
 import { Input, EmptyState } from '@/components/ui';
-
-interface Song {
-  id: string;
-  name: string;
-  tag: string;
-  createdAt: string;
-  voteCount: number;
-  participantCount: number;
-  audioUrl?: string;
-  waveform?: number[];
-}
+import { useSongHistory } from '@/hooks/useSongHistory';
+import { Song } from '@/services/song.service';
 
 /**
  * SongHistory - Song history page
  * Calm Tech: Simple list, essential filters only
  */
 const SongHistory = () => {
-  const [songs, setSongs] = useState<Song[]>([]);
-  const [filteredSongs, setFilteredSongs] = useState<Song[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'votes'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'votes' | 'plays'>('newest');
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
 
+  const {
+    songs,
+    isLoading,
+    pagination,
+    changeSort,
+    deleteSong: handleDeleteSong,
+    updateSong: handleUpdateSong,
+    refresh,
+  } = useSongHistory({
+    sortBy: sortBy === 'votes' ? 'newest' : sortBy, // Map votes to newest for now
+    autoFetch: true,
+  });
+
+  // Filter songs by search query
+  const filteredSongs = useMemo(() => {
+    if (!searchQuery.trim()) return songs;
+
+    const query = searchQuery.toLowerCase();
+    return songs.filter(
+      (song: Song) =>
+        song.title.toLowerCase().includes(query) ||
+        song.metadata?.tags?.some((tag: string) => tag.toLowerCase().includes(query))
+    );
+  }, [songs, searchQuery]);
+
+  // Update sort when sortBy changes
   useEffect(() => {
-    // TODO: Replace with actual API call
-    const fetchSongs = async () => {
-      try {
-        // Mock data
-        const mockSongs: Song[] = [
-          {
-            id: '1',
-            name: 'Midnight Dreams',
-            tag: 'ELC-001',
-            createdAt: new Date().toISOString(),
-            voteCount: 142,
-            participantCount: 23,
-            audioUrl: '/audio/song1.mp3',
-          },
-          {
-            id: '2',
-            name: 'Urban Flow',
-            tag: 'HH-002',
-            createdAt: new Date(Date.now() - 86400000).toISOString(),
-            voteCount: 98,
-            participantCount: 18,
-            audioUrl: '/audio/song2.mp3',
-          },
-          {
-            id: '3',
-            name: 'Ambient Space',
-            tag: 'AMB-003',
-            createdAt: new Date(Date.now() - 172800000).toISOString(),
-            voteCount: 67,
-            participantCount: 12,
-          },
-        ];
-        setSongs(mockSongs);
-        setFilteredSongs(mockSongs);
-      } catch (error) {
-        console.error('Failed to fetch songs:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchSongs();
-  }, []);
-
-  // Filter and sort songs
-  useEffect(() => {
-    let filtered = [...songs];
-
-    // Search filter
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (song) =>
-          song.name.toLowerCase().includes(query) ||
-          song.tag.toLowerCase().includes(query)
-      );
+    if (sortBy !== 'votes') {
+      changeSort(sortBy);
     }
-
-    // Sort
-    filtered.sort((a, b) => {
-      switch (sortBy) {
-        case 'newest':
-          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-        case 'oldest':
-          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-        case 'votes':
-          return b.voteCount - a.voteCount;
-        default:
-          return 0;
-      }
-    });
-
-    setFilteredSongs(filtered);
-  }, [songs, searchQuery, sortBy]);
+  }, [sortBy, changeSort]);
 
   const handleViewSong = (songId: string) => {
-    const song = songs.find((s: Song) => s.id === songId);
+    const song = songs.find((s: Song) => s._id === songId);
     if (song) {
       setSelectedSong(song);
       setIsDetailModalOpen(true);
     }
   };
 
-  const handleDeleteSong = (songId: string) => {
-    // TODO: API call to delete
-    setSongs((prev: Song[]) => prev.filter((s: Song) => s.id !== songId));
+  const handleDeleteSongClick = async (songId: string) => {
+    await handleDeleteSong(songId);
+    if (selectedSong?._id === songId) {
+      setIsDetailModalOpen(false);
+      setSelectedSong(null);
+    }
   };
 
-  const handleSaveSong = (songId: string, updates: { name?: string; tag?: string }) => {
-    // TODO: API call to update
-    setSongs((prev: Song[]) =>
-      prev.map((s: Song) =>
-        s.id === songId ? { ...s, ...updates } : s
-      )
-    );
-    if (selectedSong?.id === songId) {
-      setSelectedSong({ ...selectedSong, ...updates });
+  const handleSaveSong = async (songId: string, updates: { name?: string; description?: string; metadata?: any }) => {
+    await handleUpdateSong(songId, {
+      title: updates.name,
+      description: updates.description,
+      metadata: updates.metadata,
+    });
+    if (selectedSong?._id === songId) {
+      refresh();
+      const updatedSong = songs.find((s: Song) => s._id === songId);
+      if (updatedSong) {
+        setSelectedSong(updatedSong);
+      }
     }
   };
 
   const handleShareSong = (songId: string) => {
-    // TODO: Implement share functionality
-    navigator.clipboard.writeText(`${window.location.origin}/songs/${songId}`);
-    // Toast will be handled by parent
+    const song = songs.find((s: Song) => s._id === songId);
+    if (song) {
+      setSelectedSong(song);
+      setIsShareModalOpen(true);
+    }
   };
 
   const handleExportSong = (songId: string, format?: 'json' | 'csv') => {
     const actualFormat = format || 'json';
-    const song = songs.find((s: Song) => s.id === songId);
+    const song = songs.find((s: Song) => s._id === songId);
     if (!song) return;
 
     if (actualFormat === 'json') {
@@ -148,24 +102,24 @@ const SongHistory = () => {
       const url = URL.createObjectURL(dataBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${song.tag}.json`;
+      link.download = `${song.title.replace(/[^a-z0-9]/gi, '_')}.json`;
       link.click();
       URL.revokeObjectURL(url);
     } else if (actualFormat === 'csv') {
       // Simple CSV export
-      const csv = `Name,Tag,Date,Votes,Participants\n${song.name},${song.tag},${song.createdAt},${song.voteCount},${song.participantCount}`;
+      const csv = `Title,Date,Votes,Plays,Likes\n${song.title},${song.createdAt},${song.voteSummary.totalVotes},${song.stats.plays},${song.stats.likes}`;
       const dataBlob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(dataBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${song.tag}.csv`;
+      link.download = `${song.title.replace(/[^a-z0-9]/gi, '_')}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     }
   };
 
-  const totalSongs = songs.length;
-  const totalVotes = songs.reduce((sum: number, song: Song) => sum + song.voteCount, 0);
+  const totalSongs = pagination.total;
+  const totalVotes = songs.reduce((sum: number, song: Song) => sum + song.voteSummary.totalVotes, 0);
 
   return (
     <Layout>
@@ -191,7 +145,7 @@ const SongHistory = () => {
               <Input
                 placeholder="Search songs..."
                 value={searchQuery}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10"
               />
             </div>
@@ -201,12 +155,13 @@ const SongHistory = () => {
           <div className="sm:w-48">
             <select
               value={sortBy}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSortBy(e.target.value as 'newest' | 'oldest' | 'votes')}
+              onChange={(e: { target: { value: string } }) => setSortBy(e.target.value as 'newest' | 'oldest' | 'votes' | 'plays')}
               className="w-full h-11 bg-background border border-border rounded-[10px] px-[14px] text-text-primary focus:outline-none focus:border-accent transition-colors"
             >
               <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
               <option value="votes">Most votes</option>
+              <option value="plays">Most plays</option>
             </select>
           </div>
         </div>
@@ -234,14 +189,14 @@ const SongHistory = () => {
           <div className="space-y-3">
             {filteredSongs.map((song: Song) => (
               <SongCard
-                key={song.id}
-                song={song}
+                key={song._id}
+                song={song as any}
                 onPlay={(songId) => setPlayingSongId(songId)}
                 onView={handleViewSong}
-                onDelete={handleDeleteSong}
+                onDelete={handleDeleteSongClick}
                 onShare={handleShareSong}
                 onExport={handleExportSong}
-                isPlaying={playingSongId === song.id}
+                isPlaying={playingSongId === song._id}
               />
             ))}
           </div>
@@ -255,16 +210,22 @@ const SongHistory = () => {
               setIsDetailModalOpen(false);
               setSelectedSong(null);
             }}
-            song={{
-              ...selectedSong,
-              elements: [], // TODO: Fetch elements
-              voteBreakdown: [], // TODO: Fetch vote breakdown
-              aiInsights: [], // TODO: Fetch AI insights
-            }}
+            song={selectedSong}
             onSave={handleSaveSong}
-            onDelete={handleDeleteSong}
+            onDelete={handleDeleteSongClick}
             onShare={handleShareSong}
             onExport={handleExportSong}
+          />
+        )}
+
+        {/* Song Share Modal */}
+        {selectedSong && (
+          <SongShareModal
+            isOpen={isShareModalOpen}
+            onClose={() => {
+              setIsShareModalOpen(false);
+            }}
+            song={selectedSong}
           />
         )}
       </div>

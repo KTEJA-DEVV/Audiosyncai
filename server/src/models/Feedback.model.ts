@@ -7,6 +7,12 @@ export interface IFeedback extends Document {
   content: string;
   type: 'comment' | 'suggestion' | 'question' | 'review';
   parentId?: mongoose.Types.ObjectId; // For threaded comments
+  transcription?: string; // For voice feedback
+  sentiment?: {
+    score: number; // -1 to 1
+    label: 'positive' | 'neutral' | 'negative';
+  };
+  keywords?: string[]; // Extracted keywords from content
   isEdited: boolean;
   isDeleted: boolean;
   reactions: {
@@ -63,6 +69,26 @@ const FeedbackSchema = new Schema<IFeedback, IFeedbackModel>(
     parentId: {
       type: Schema.Types.ObjectId,
       ref: 'Feedback',
+      index: true,
+    },
+    transcription: {
+      type: String,
+      trim: true,
+    },
+    sentiment: {
+      score: {
+        type: Number,
+        min: -1,
+        max: 1,
+      },
+      label: {
+        type: String,
+        enum: ['positive', 'neutral', 'negative'],
+      },
+    },
+    keywords: {
+      type: [String],
+      default: [],
       index: true,
     },
     isEdited: {

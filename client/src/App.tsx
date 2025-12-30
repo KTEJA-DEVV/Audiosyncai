@@ -16,6 +16,8 @@ import Dashboard from './pages/producer/Dashboard';
 import LiveSession from './pages/producer/LiveSession';
 import SongHistory from './pages/producer/SongHistory';
 import NotFound from './pages/NotFound';
+import Join from './pages/Join';
+import VotingSession from './pages/user/VotingSession';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -70,8 +72,10 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/join" element={<Join />} />
+              <Route path="/vote/:sessionId" element={<VotingSession />} />
               <Route path="*" element={<NotFound />} />
-              </Routes>
+                  </Routes>
             <ConnectionStatus />
             </BrowserRouter>
             <Toaster {...toastConfig} />

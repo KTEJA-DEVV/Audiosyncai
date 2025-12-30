@@ -10,6 +10,7 @@ export { default as Vote } from './Vote.model';
 export { default as Song } from './Song.model';
 export { default as Feedback } from './Feedback.model';
 export { default as Notification } from './Notification.model';
+export { default as RefreshToken } from './RefreshToken.model';
 
 // Export interfaces
 export type { IUser } from './User.model';
@@ -19,4 +20,5 @@ export type { IVote } from './Vote.model';
 export type { ISong } from './Song.model';
 export type { IFeedback } from './Feedback.model';
 export type { INotification } from './Notification.model';
+export type { IRefreshToken } from './RefreshToken.model';
 
