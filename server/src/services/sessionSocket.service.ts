@@ -46,35 +46,38 @@ export class SessionSocketService {
       await this.handleSubmitFeedback(socket, data);
     });
 
-    // Producer-only events
-    if (socket.userRole === 'producer') {
-      // Update element status
-      socket.on('update_element_status', async (data: {
-        sessionId: string;
-        elementId: string;
-        status: 'active' | 'paused' | 'removed';
-      }) => {
-        await this.handleUpdateElementStatus(socket, data);
-      });
+    // Producer-only events (authorization checked in handlers)
+    // Update element status
+    socket.on('update_element_status', async (data: {
+      sessionId: string;
+      elementId: string;
+      status: 'active' | 'paused' | 'removed';
+    }) => {
+      await this.handleUpdateElementStatus(socket, data);
+    });
 
-      // Change session status
-      socket.on('change_session_status', async (data: {
-        sessionId: string;
-        status: 'started' | 'ended' | 'paused' | 'resumed';
-      }) => {
-        await this.handleChangeSessionStatus(socket, data);
-      });
+    // Change session status
+    socket.on('change_session_status', async (data: {
+      sessionId: string;
+      status: 'waiting' | 'active' | 'paused' | 'ended';
+    }) => {
+      await this.handleChangeSessionStatus(socket, data);
+    });
 
-      // Save song
-      socket.on('save_song', async (data: {
-        sessionId: string;
-        title: string;
-        description?: string;
-        elementIds: string[];
-      }) => {
-        await this.handleSaveSong(socket, data);
-      });
-    }
+    // Save song
+    socket.on('save_song', async (data: {
+      sessionId: string;
+      title: string;
+      description?: string;
+      elementIds: string[];
+    }) => {
+      await this.handleSaveSong(socket, data);
+    });
+
+    // Request participant stats (producer only)
+    socket.on('request_participant_stats', async (data: { sessionId: string }) => {
+      await this.handleRequestParticipantStats(socket, data.sessionId);
+    });
   }
 
   /**
@@ -95,6 +98,18 @@ export class SessionSocketService {
         socket.emit('error', { message: 'Session not found' });
         return;
       }
+
+      // Validate session is joinable (not ended)
+      if (session.status === 'ended' || session.isArchived) {
+        socket.emit('error', { message: 'Session has ended' });
+        return;
+      }
+
+      // Check if user is banned (if ban list exists in future)
+      // For now, we'll allow all authenticated users
+
+      // Add user as participant if not already
+      await session.addParticipant(socket.userId);
 
       const room = `session:${sessionId}`;
       socket.join(room);
@@ -185,19 +200,18 @@ export class SessionSocketService {
         await vote.save();
       }
 
-      // Update element stats
-      const element = await Element.findById(data.elementId);
-      if (element) {
-        await element.updateStats();
-      }
+      // Update element stats (element already fetched above)
+      await element.updateStats();
 
-      // Broadcast vote update
+      // Broadcast vote update (delta only - not full object)
       const room = `session:${data.sessionId}`;
+      // Send delta instead of full vote object
       this.io.to(room).emit('vote_update', {
         sessionId: data.sessionId,
         elementId: data.elementId,
-        userId: socket.userId,
-        value: data.value,
+        delta: {
+          value: data.value,
+        },
         timestamp: new Date().toISOString(),
       });
 
@@ -233,6 +247,12 @@ export class SessionSocketService {
         return;
       }
 
+      // Validate session is active
+      if (session.status === 'ended') {
+        socket.emit('error', { message: 'Cannot submit feedback to ended session' });
+        return;
+      }
+
       // Create feedback
       const feedback = new Feedback({
         userId: socket.userId,
@@ -245,9 +265,12 @@ export class SessionSocketService {
 
       await feedback.save();
 
-      // Broadcast to session
-      const room = `session:${data.sessionId}`;
-      this.io.to(room).emit('new_feedback', {
+      // If voice feedback, queue for AI transcription (would be handled by background job)
+      // For now, we'll just save the transcription if provided
+
+      // Broadcast to producer room (not to all participants)
+      const producerRoom = `user:${session.producerId}`;
+      this.io.to(producerRoom).emit('new_feedback', {
         id: feedback._id.toString(),
         userId: socket.userId,
         sessionId: data.sessionId,
@@ -336,7 +359,7 @@ export class SessionSocketService {
     socket: AuthenticatedSocket,
     data: {
       sessionId: string;
-      status: 'started' | 'ended' | 'paused' | 'resumed';
+      status: 'waiting' | 'active' | 'paused' | 'ended';
     }
   ): Promise<void> {
     if (!socket.userId) {
@@ -351,22 +374,14 @@ export class SessionSocketService {
         return;
       }
 
-      // Verify producer
+      // Verify producer authorization
       if (session.producerId.toString() !== socket.userId) {
-        socket.emit('error', { message: 'Unauthorized' });
+        socket.emit('error', { message: 'Unauthorized: Only session producer can change status' });
         return;
       }
 
-      // Update session status
-      if (data.status === 'started') {
-        session.isLive = true;
-        session.startedAt = new Date();
-      } else if (data.status === 'ended') {
-        session.isLive = false;
-        session.endedAt = new Date();
-      }
-
-      await session.save();
+      // Update session status using model method
+      await session.updateStatus(data.status);
 
       // Broadcast status change
       const room = `session:${data.sessionId}`;
@@ -462,37 +477,8 @@ export class SessionSocketService {
 
       if (!session) return;
 
-      // Get vote stats
-      const votes = await Vote.find({ sessionId });
-      const voteStats = votes.reduce((acc: any, vote) => {
-        if (!acc[vote.elementId.toString()]) {
-          acc[vote.elementId.toString()] = {
-            elementId: vote.elementId.toString(),
-            totalVotes: 0,
-            averageValue: 0,
-            positiveVotes: 0,
-            negativeVotes: 0,
-            uniqueVoters: new Set(),
-          };
-        }
-        const stat = acc[vote.elementId.toString()];
-        stat.totalVotes += 1;
-        stat.averageValue += vote.value;
-        if (vote.value > 0) stat.positiveVotes += 1;
-        if (vote.value < 0) stat.negativeVotes += 1;
-        stat.uniqueVoters.add(vote.userId.toString());
-        return acc;
-      }, {});
-
-      // Convert to array and calculate averages
-      const voteStatsArray = Object.values(voteStats).map((stat: any) => ({
-        elementId: stat.elementId,
-        totalVotes: stat.totalVotes,
-        averageValue: stat.totalVotes > 0 ? stat.averageValue / stat.totalVotes : 0,
-        positiveVotes: stat.positiveVotes,
-        negativeVotes: stat.negativeVotes,
-        uniqueVoters: stat.uniqueVoters.size,
-      }));
+      // Get vote stats using aggregated method
+      const voteStatsArray = await Vote.getAggregatedStats(sessionId);
 
       // Get active users
       const room = `session:${sessionId}`;
@@ -539,35 +525,8 @@ export class SessionSocketService {
     // Set new timeout (debounce 500ms)
     const timeout = setTimeout(async () => {
       try {
-        const votes = await Vote.find({ sessionId });
-        const voteStats = votes.reduce((acc: any, vote) => {
-          if (!acc[vote.elementId.toString()]) {
-            acc[vote.elementId.toString()] = {
-              elementId: vote.elementId.toString(),
-              totalVotes: 0,
-              averageValue: 0,
-              positiveVotes: 0,
-              negativeVotes: 0,
-              uniqueVoters: new Set(),
-            };
-          }
-          const stat = acc[vote.elementId.toString()];
-          stat.totalVotes += 1;
-          stat.averageValue += vote.value;
-          if (vote.value > 0) stat.positiveVotes += 1;
-          if (vote.value < 0) stat.negativeVotes += 1;
-          stat.uniqueVoters.add(vote.userId.toString());
-          return acc;
-        }, {});
-
-        const voteStatsArray = Object.values(voteStats).map((stat: any) => ({
-          elementId: stat.elementId,
-          totalVotes: stat.totalVotes,
-          averageValue: stat.totalVotes > 0 ? stat.averageValue / stat.totalVotes : 0,
-          positiveVotes: stat.positiveVotes,
-          negativeVotes: stat.negativeVotes,
-          uniqueVoters: stat.uniqueVoters.size,
-        }));
+        // Use aggregated stats method for efficiency
+        const voteStatsArray = await Vote.getAggregatedStats(sessionId);
 
         const room = `session:${sessionId}`;
         this.io.to(room).emit('votes_batch_update', {
@@ -604,22 +563,98 @@ export class SessionSocketService {
   }
 
   /**
-   * Broadcast AI insight
+   * Broadcast AI insight (to producer only)
    */
   async broadcastAIInsight(sessionId: string, insight: {
     type: 'recommendation' | 'analysis' | 'trend';
+    title?: string;
+    description?: string;
     content: string;
     confidence?: number;
   }): Promise<void> {
-    const room = `session:${sessionId}`;
-    this.io.to(room).emit('ai_insight', {
-      sessionId,
-      insight: {
-        ...insight,
-        createdAt: new Date().toISOString(),
-      },
-      timestamp: new Date().toISOString(),
-    });
+    try {
+      const session = await Session.findById(sessionId);
+      if (!session) return;
+
+      // Send to producer's personal room
+      const producerRoom = `user:${session.producerId}`;
+      this.io.to(producerRoom).emit('ai_insight', {
+        sessionId,
+        insight: {
+          type: insight.type,
+          title: insight.title || insight.type,
+          description: insight.description || insight.content,
+          content: insight.content,
+          confidence: insight.confidence || 0.8,
+          createdAt: new Date().toISOString(),
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Error broadcasting AI insight:', error);
+    }
+  }
+
+  /**
+   * Handle request for participant stats (producer only)
+   */
+  private async handleRequestParticipantStats(
+    socket: AuthenticatedSocket,
+    sessionId: string
+  ): Promise<void> {
+    if (!socket.userId) {
+      socket.emit('error', { message: 'Not authenticated' });
+      return;
+    }
+
+    try {
+      const session = await Session.findById(sessionId);
+      if (!session) {
+        socket.emit('error', { message: 'Session not found' });
+        return;
+      }
+
+      // Verify producer authorization
+      if (session.producerId.toString() !== socket.userId) {
+        socket.emit('error', { message: 'Unauthorized: Only session producer can view stats' });
+        return;
+      }
+
+      // Get active users in session
+      const room = `session:${sessionId}`;
+      const sockets = await this.io.in(room).fetchSockets();
+      const activeUsers = sockets.length;
+
+      // Get vote statistics
+      const votes = await Vote.find({ sessionId });
+      const voteVelocity = votes.filter(v => {
+        const voteAge = Date.now() - v.createdAt.getTime();
+        return voteAge < 60000; // Votes in last minute
+      }).length;
+
+      // Get unique voters
+      const uniqueVoters = new Set(votes.map(v => v.userId.toString())).size;
+
+      // Get participant engagement
+      const participants = session.participants || [];
+      const activeParticipants = participants.filter((p: any) => p.isActive).length;
+
+      socket.emit('participant_stats', {
+        sessionId,
+        stats: {
+          activeUsers,
+          activeParticipants,
+          totalVotes: votes.length,
+          uniqueVoters,
+          voteVelocity, // Votes per minute
+          averageVotesPerUser: uniqueVoters > 0 ? votes.length / uniqueVoters : 0,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error: any) {
+      console.error('Error getting participant stats:', error);
+      socket.emit('error', { message: 'Failed to get participant stats' });
+    }
   }
 }
 

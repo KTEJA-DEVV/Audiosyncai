@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSocket } from '@/context/SocketContext';
 
 export interface VoteUpdate {
@@ -23,6 +23,8 @@ export const useRealtimeVotes = (sessionId: string | null) => {
   const [voteUpdates, setVoteUpdates] = useState<VoteUpdate[]>([]);
   const [voteStats, setVoteStats] = useState<Map<string, VoteStats>>(new Map());
   const [flashElement, setFlashElement] = useState<string | null>(null);
+  const timeoutRefs = useRef<NodeJS.Timeout[]>([]);
+  const mountedRef = useRef(true);
 
   // Cast a vote
   const castVote = useCallback(
@@ -43,20 +45,22 @@ export const useRealtimeVotes = (sessionId: string | null) => {
     if (!socket || !sessionId) return;
 
     const handleVoteUpdate = (update: VoteUpdate) => {
-      if (update.sessionId === sessionId) {
-        setVoteUpdates((prev: VoteUpdate[]) => [...prev, update]);
+      if (update.sessionId === sessionId && mountedRef.current) {
+        setVoteUpdates((prev: VoteUpdate[]) => [...prev, update].slice(-50));
         
         // Flash effect for the element
         setFlashElement(update.elementId);
-        setTimeout(() => setFlashElement(null), 300);
-
-        // Clear old updates (keep last 50)
-        setVoteUpdates((prev: VoteUpdate[]) => prev.slice(-50));
+        const timeout = setTimeout(() => {
+          if (mountedRef.current) {
+            setFlashElement(null);
+          }
+        }, 300);
+        timeoutRefs.current.push(timeout);
       }
     };
 
     const handleSessionUpdate = (update: any) => {
-      if (update.session?.id === sessionId && update.voteStats) {
+      if (update.session?.id === sessionId && update.voteStats && mountedRef.current) {
         const statsMap = new Map<string, VoteStats>();
         update.voteStats.forEach((stat: any) => {
           statsMap.set(stat.elementId, {
@@ -85,6 +89,12 @@ export const useRealtimeVotes = (sessionId: string | null) => {
     socket.on('session:update', handleSessionUpdate);
 
     return () => {
+      mountedRef.current = false;
+      // Clear all timeouts
+      timeoutRefs.current.forEach(timeout => clearTimeout(timeout));
+      timeoutRefs.current = [];
+      
+      // Remove all socket listeners
       socket.off('vote_update', handleVoteUpdate);
       socket.off('votes_batch_update', handleSessionUpdate);
       socket.off('session_state', handleSessionUpdate);
@@ -92,6 +102,14 @@ export const useRealtimeVotes = (sessionId: string | null) => {
       socket.off('session:update', handleSessionUpdate);
     };
   }, [socket, sessionId]);
+
+  // Reset mounted ref when sessionId changes
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [sessionId]);
 
   // Get stats for a specific element
   const getElementStats = useCallback(

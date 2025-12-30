@@ -8,6 +8,7 @@ import { SessionSocketService } from './sessionSocket.service';
 export class SocketService {
   private io: SocketIOServer;
   private sessionRooms: Map<string, Set<string>> = new Map(); // sessionId -> Set of socketIds
+  private userSockets: Map<string, Set<string>> = new Map(); // userId -> Set of socketIds
   private sessionSocketService: SessionSocketService;
 
   constructor(io: SocketIOServer) {
@@ -18,13 +19,33 @@ export class SocketService {
   /**
    * Handle socket connection
    */
-  handleConnection(socket: AuthenticatedSocket): void {
+  async handleConnection(socket: AuthenticatedSocket): Promise<void> {
     console.log(`🔌 Client connected: ${socket.id} (User: ${socket.userId})`);
 
-    // Join user's personal room for notifications
-    if (socket.userId) {
-      socket.join(`user:${socket.userId}`);
+    if (!socket.userId) {
+      socket.emit('error', { message: 'Authentication required' });
+      return;
     }
+
+    // Track user connection
+    if (!this.userSockets.has(socket.userId)) {
+      this.userSockets.set(socket.userId, new Set());
+    }
+    this.userSockets.get(socket.userId)!.add(socket.id);
+
+    // Update user online status
+    if (socket.user) {
+      // User is already loaded in socketAuth middleware
+      // Mark as online if first connection
+      const userSockets = this.userSockets.get(socket.userId);
+      if (userSockets && userSockets.size === 1) {
+        // First connection for this user
+        await this.updateUserOnlineStatus(socket.userId, true);
+      }
+    }
+
+    // Join user's personal room for notifications
+    socket.join(`user:${socket.userId}`);
 
     // Register session-specific handlers
     this.sessionSocketService.registerHandlers(socket);
@@ -239,8 +260,22 @@ export class SocketService {
   /**
    * Handle disconnect
    */
-  private handleDisconnect(socket: AuthenticatedSocket): void {
+  private async handleDisconnect(socket: AuthenticatedSocket): Promise<void> {
     console.log(`🔌 Client disconnected: ${socket.id}`);
+
+    if (!socket.userId) return;
+
+    // Remove from user sockets tracking
+    const userSockets = this.userSockets.get(socket.userId);
+    if (userSockets) {
+      userSockets.delete(socket.id);
+      
+      // If no more sockets for this user, mark as offline
+      if (userSockets.size === 0) {
+        this.userSockets.delete(socket.userId);
+        await this.updateUserOnlineStatus(socket.userId, false);
+      }
+    }
 
     // Leave all session rooms
     for (const [sessionId, socketIds] of this.sessionRooms.entries()) {
@@ -253,6 +288,21 @@ export class SocketService {
           timestamp: new Date().toISOString(),
         });
       }
+    }
+  }
+
+  /**
+   * Update user online status
+   */
+  private async updateUserOnlineStatus(userId: string, isOnline: boolean): Promise<void> {
+    try {
+      const User = (await import('../models/User.model')).default;
+      await User.findByIdAndUpdate(userId, {
+        // Note: User model doesn't have isOnline field, but we can track via lastLoginAt
+        lastLoginAt: isOnline ? new Date() : undefined,
+      });
+    } catch (error) {
+      console.error('Error updating user online status:', error);
     }
   }
 

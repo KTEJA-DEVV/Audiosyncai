@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { toastConfig } from './components/ui';
@@ -34,12 +34,15 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <SocketProvider>
-            <BrowserRouter>
-              <Routes>
+            <Routes>
+              {/* Public routes */}
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/auth/callback" element={<AuthCallback />} />
+              <Route path="/join" element={<Join />} />
+              
+              {/* Protected routes */}
               <Route
                 path="/home"
                 element={
@@ -51,15 +54,15 @@ function App() {
               <Route
                 path="/dashboard"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute requireRole="producer">
                     <Dashboard />
                   </ProtectedRoute>
                 }
               />
               <Route
-                path="/sessions/:sessionId"
+                path="/producer/session/:sessionId"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute requireRole="producer">
                     <LiveSession />
                   </ProtectedRoute>
                 }
@@ -67,17 +70,19 @@ function App() {
               <Route
                 path="/history"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute requireRole="producer">
                     <SongHistory />
                   </ProtectedRoute>
                 }
               />
-              <Route path="/join" element={<Join />} />
+              
+              {/* Public voting route */}
               <Route path="/vote/:sessionId" element={<VotingSession />} />
+              
+              {/* Catch-all 404 */}
               <Route path="*" element={<NotFound />} />
-                  </Routes>
+            </Routes>
             <ConnectionStatus />
-            </BrowserRouter>
             <Toaster {...toastConfig} />
           </SocketProvider>
         </AuthProvider>

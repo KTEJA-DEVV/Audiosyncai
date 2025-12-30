@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { validationResult, body } from 'express-validator';
 import User from '../models/User.model';
 import RefreshToken from '../models/RefreshToken.model';
-import { generateTokenPair, generateAccessToken } from '../utils/jwt';
+import { generateTokenPair, generateAccessToken, generateRefreshToken } from '../utils/jwt';
 import { AuthRequest } from '../middleware/auth';
 
 // Validation rules
@@ -90,10 +90,10 @@ export const register = async (
       role: user.role,
     });
 
-    // Create refresh token document
+    // Create refresh token document (7 days expiry)
     const refreshTokenExpires = new Date();
     refreshTokenExpires.setDate(
-      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '7')
     );
 
     const refreshTokenDoc = new RefreshToken({
@@ -110,7 +110,7 @@ export const register = async (
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/api/auth',
     });
 
@@ -194,10 +194,10 @@ export const login = async (
       role: user.role,
     });
 
-    // Create refresh token document
+    // Create refresh token document (7 days expiry)
     const refreshTokenExpires = new Date();
     refreshTokenExpires.setDate(
-      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '7')
     );
 
     const refreshTokenDoc = new RefreshToken({
@@ -214,7 +214,7 @@ export const login = async (
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/api/auth',
     });
 
@@ -302,10 +302,10 @@ export const oauthCallback = async (
       role: user.role,
     });
 
-    // Create refresh token document
+    // Create refresh token document (7 days expiry)
     const refreshTokenExpires = new Date();
     refreshTokenExpires.setDate(
-      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '7')
     );
 
     const refreshTokenDoc = new RefreshToken({
@@ -322,7 +322,7 @@ export const oauthCallback = async (
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/api/auth',
     });
 
@@ -369,36 +369,34 @@ export const refreshToken = async (
       role: user.role,
     });
 
-    // Optionally rotate refresh token (security best practice)
-    if (process.env.REFRESH_TOKEN_ROTATION === 'true') {
-      // Revoke old token
-      await refreshTokenDoc.revoke();
+    // Always rotate refresh token (security best practice)
+    // Revoke old token
+    await refreshTokenDoc.revoke();
 
-      // Generate new refresh token
-      const newRefreshToken = require('../utils/jwt').generateRefreshToken();
-      const refreshTokenExpires = new Date();
-      refreshTokenExpires.setDate(
-        refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '30')
-      );
+    // Generate new refresh token
+    const newRefreshToken = generateRefreshToken();
+    const refreshTokenExpires = new Date();
+    refreshTokenExpires.setDate(
+      refreshTokenExpires.getDate() + parseInt(process.env.JWT_REFRESH_EXPIRES_IN_DAYS || '7')
+    );
 
-      const newRefreshTokenDoc = new RefreshToken({
-        userId: user._id,
-        token: newRefreshToken,
-        expiresAt: refreshTokenExpires,
-        ipAddress: req.ip || req.socket.remoteAddress,
-        userAgent: req.get('user-agent'),
-      });
-      await newRefreshTokenDoc.save();
+    const newRefreshTokenDoc = new RefreshToken({
+      userId: user._id,
+      token: newRefreshToken,
+      expiresAt: refreshTokenExpires,
+      ipAddress: req.ip || req.socket.remoteAddress,
+      userAgent: req.get('user-agent'),
+    });
+    await newRefreshTokenDoc.save();
 
-      // Set new refresh token cookie
-      res.cookie('refreshToken', newRefreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-        path: '/api/auth',
-      });
-    }
+    // Set new refresh token cookie
+    res.cookie('refreshToken', newRefreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      path: '/api/auth',
+    });
 
     res.json({
       success: true,

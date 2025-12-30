@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, memo, useCallback } from 'react';
 import { Button } from '../ui';
 import { ThumbsUp, ThumbsDown } from 'lucide-react';
 
@@ -25,7 +25,7 @@ const VoteButton = ({
 }: VoteButtonProps) => {
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleVote = async (vote: 'up' | 'down') => {
+  const handleVote = useCallback(async (vote: 'up' | 'down') => {
     if (disabled || isLoading) return;
     
     setIsLoading(true);
@@ -34,7 +34,7 @@ const VoteButton = ({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [disabled, isLoading, onVote, elementId]);
 
   return (
     <div className="flex items-center gap-2">
@@ -62,5 +62,5 @@ const VoteButton = ({
   );
 };
 
-export default VoteButton;
+export default memo(VoteButton);
 

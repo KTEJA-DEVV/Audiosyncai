@@ -32,12 +32,15 @@ export interface IElement extends Document {
   // Instance methods
   incrementUsage(): Promise<void>;
   updateStats(): Promise<void>;
+  incrementVote(type: 'up' | 'down'): Promise<void>;
+  decrementVote(type: 'up' | 'down'): Promise<void>;
 }
 
 export interface IElementModel extends Model<IElement> {
   findByProducer(producerId: string): Promise<IElement[]>;
   findByCategory(category: string): Promise<IElement[]>;
   search(query: string): Promise<IElement[]>;
+  getWinningElements(sessionId: string, limit?: number): Promise<IElement[]>;
 }
 
 const ElementSchema = new Schema<IElement, IElementModel>(
@@ -65,6 +68,10 @@ const ElementSchema = new Schema<IElement, IElementModel>(
       required: true,
     },
     waveform: {
+      type: [Number],
+      default: [],
+    },
+    waveformData: {
       type: [Number],
       default: [],
     },
@@ -128,6 +135,10 @@ const ElementSchema = new Schema<IElement, IElementModel>(
         default: [],
       },
     },
+    audioPublicId: {
+      type: String,
+      // Cloudinary public ID for audio file deletion
+    },
     stats: {
       timesUsed: {
         type: Number,
@@ -160,14 +171,15 @@ const ElementSchema = new Schema<IElement, IElementModel>(
   }
 );
 
-// Indexes
-ElementSchema.index({ producerId: 1, createdAt: -1 });
-ElementSchema.index({ category: 1, isPublic: 1, isArchived: 1 });
-ElementSchema.index({ tags: 1 });
-ElementSchema.index({ title: 'text', description: 'text', 'metadata.transcription': 'text' });
-ElementSchema.index({ createdAt: -1 });
-ElementSchema.index({ 'stats.averageRating': -1 });
-ElementSchema.index({ isPublic: 1, isArchived: 1, createdAt: -1 });
+// Indexes for performance
+ElementSchema.index({ producerId: 1, createdAt: -1 }); // For listing producer elements
+ElementSchema.index({ session: 1, type: 1 }); // For session elements by type (if session field exists)
+ElementSchema.index({ category: 1, isPublic: 1, isArchived: 1 }); // For category filtering
+ElementSchema.index({ tags: 1 }); // For tag filtering
+ElementSchema.index({ title: 'text', description: 'text', 'metadata.transcription': 'text' }); // Text search
+ElementSchema.index({ createdAt: -1 }); // General sorting
+ElementSchema.index({ 'stats.averageRating': -1 }); // Rating sorting
+ElementSchema.index({ isPublic: 1, isArchived: 1, createdAt: -1 }); // Compound for filtering
 
 // Virtual: Formatted duration
 ElementSchema.virtual('formattedDuration').get(function (this: IElement) {
@@ -190,6 +202,25 @@ ElementSchema.pre('save', function (this: IElement, next: (err?: Error) => void)
     return next(new Error('Audio URL must be a valid HTTP/HTTPS URL'));
   }
   next();
+});
+
+// Pre-remove middleware: Delete from Cloudinary
+ElementSchema.pre('findOneAndDelete', async function (this: any) {
+  const element = await this.model.findOne(this.getQuery());
+  if (element && (element.audioPublicId || element.metadata?.cloudinaryPublicId)) {
+    try {
+      const { v2: cloudinary } = require('../config/cloudinary');
+      const publicId = element.audioPublicId || element.metadata.cloudinaryPublicId;
+      if (publicId) {
+        await cloudinary.uploader.destroy(publicId, {
+          resource_type: 'video', // Cloudinary treats audio as video
+        });
+      }
+    } catch (error) {
+      console.error('Error deleting audio from Cloudinary:', error);
+      // Don't throw - allow deletion to proceed even if Cloudinary deletion fails
+    }
+  }
 });
 
 // Instance method: Increment usage count
@@ -216,6 +247,33 @@ ElementSchema.methods.updateStats = async function (): Promise<void> {
   }
   
   await this.save();
+};
+
+// Instance method: Increment vote count
+ElementSchema.methods.incrementVote = async function (
+  type: 'up' | 'down'
+): Promise<void> {
+  // This is a simplified version - actual vote tracking is done via Vote model
+  // This method can be used for quick increments without full recalculation
+  this.stats.totalVotes += 1;
+  await this.save();
+  
+  // Also update stats properly
+  await this.updateStats();
+};
+
+// Instance method: Decrement vote count
+ElementSchema.methods.decrementVote = async function (
+  type: 'up' | 'down'
+): Promise<void> {
+  // This is a simplified version - actual vote tracking is done via Vote model
+  if (this.stats.totalVotes > 0) {
+    this.stats.totalVotes -= 1;
+    await this.save();
+  }
+  
+  // Also update stats properly
+  await this.updateStats();
 };
 
 // Static method: Find by producer
@@ -246,6 +304,49 @@ ElementSchema.statics.search = async function (
   })
     .sort({ score: { $meta: 'textScore' } })
     .limit(50);
+};
+
+// Static method: Get winning elements for a session
+ElementSchema.statics.getWinningElements = async function (
+  sessionId: string,
+  limit: number = 10
+): Promise<IElement[]> {
+  const Vote = mongoose.model('Vote');
+  
+  // Get vote stats for elements in this session
+  const voteStats = await Vote.aggregate([
+    {
+      $match: { sessionId: new mongoose.Types.ObjectId(sessionId) },
+    },
+    {
+      $group: {
+        _id: '$elementId',
+        totalVotes: { $sum: 1 },
+        averageValue: { $avg: '$value' },
+        positiveVotes: {
+          $sum: { $cond: [{ $gt: ['$value', 0.3] }, 1, 0] },
+        },
+      },
+    },
+    {
+      $sort: { averageValue: -1, totalVotes: -1 },
+    },
+    {
+      $limit: limit,
+    },
+  ]);
+  
+  const elementIds = voteStats.map((stat) => stat._id);
+  
+  // Fetch elements and return in order
+  const elements = await this.find({ _id: { $in: elementIds } });
+  
+  // Sort by vote stats order
+  return elements.sort((a, b) => {
+    const aIndex = elementIds.findIndex((id) => id.toString() === a._id.toString());
+    const bIndex = elementIds.findIndex((id) => id.toString() === b._id.toString());
+    return aIndex - bIndex;
+  });
 };
 
 // Post-save middleware: Update producer stats

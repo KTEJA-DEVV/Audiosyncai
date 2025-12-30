@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo, useCallback, memo } from 'react';
 import { Card } from '../ui';
 import ElementVoteCard from './ElementVoteCard';
 import { cn } from '@/utils/cn';
@@ -41,19 +41,23 @@ const VotingPanel = ({
 }: VotingPanelProps) => {
   const [expandedTypes, setExpandedTypes] = useState<Set<string>>(new Set(['drums', 'bass', 'melody']));
 
-  // Group elements by type
-  const groupedElements = elements.reduce((acc, element) => {
-    if (!acc[element.type]) {
-      acc[element.type] = [];
-    }
-    acc[element.type].push(element);
-    return acc;
-  }, {} as Record<string, Element[]>);
+  // Group elements by type (memoized)
+  const groupedElements = useMemo(() => {
+    return elements.reduce((acc, element) => {
+      if (!acc[element.type]) {
+        acc[element.type] = [];
+      }
+      acc[element.type].push(element);
+      return acc;
+    }, {} as Record<string, Element[]>);
+  }, [elements]);
 
-  // Filter elements
-  const filteredGroups = filter === 'all' 
-    ? groupedElements 
-    : { [filter]: groupedElements[filter] || [] };
+  // Filter elements (memoized)
+  const filteredGroups = useMemo(() => {
+    return filter === 'all' 
+      ? groupedElements 
+      : { [filter]: groupedElements[filter] || [] };
+  }, [filter, groupedElements]);
 
   const typeLabels: Record<string, string> = {
     drums: 'Drums',
@@ -64,7 +68,7 @@ const VotingPanel = ({
     other: 'Other',
   };
 
-  const toggleType = (type: string) => {
+  const toggleType = useCallback((type: string) => {
     setExpandedTypes((prev) => {
       const next = new Set(prev);
       if (next.has(type)) {
@@ -74,23 +78,16 @@ const VotingPanel = ({
       }
       return next;
     });
-  };
+  }, []);
+
+  const handleVote = useCallback((elementId: string, vote: 'up' | 'down') => {
+    onVote(elementId, vote);
+  }, [onVote]);
 
   return (
     <div className={cn('space-y-6', className)}>
       {Object.entries(filteredGroups).map(([type, typeElements]) => {
         const isExpanded = expandedTypes.has(type);
-        const stats = typeElements.reduce(
-          (acc, el) => {
-            const stat = voteStats.get(el.id);
-            if (stat) {
-              acc.totalUpvotes += stat.upvotes;
-              acc.totalDownvotes += stat.downvotes;
-            }
-            return acc;
-          },
-          { totalUpvotes: 0, totalDownvotes: 0 }
-        );
 
         return (
           <div key={type}>
@@ -98,6 +95,14 @@ const VotingPanel = ({
             <div
               className="flex items-center justify-between mb-3 cursor-pointer"
               onClick={() => toggleType(type)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  toggleType(type);
+                }
+              }}
             >
               <h2 className="text-sm text-text-muted uppercase tracking-wide">
                 {typeLabels[type] || type} ({typeElements.length})
@@ -125,7 +130,7 @@ const VotingPanel = ({
                       upvotes={stat?.upvotes || 0}
                       downvotes={stat?.downvotes || 0}
                       currentVote={currentVote}
-                      onVote={onVote}
+                      onVote={handleVote}
                       isActive={true}
                     />
                   );
@@ -139,5 +144,5 @@ const VotingPanel = ({
   );
 };
 
-export default VotingPanel;
+export default memo(VotingPanel);
 

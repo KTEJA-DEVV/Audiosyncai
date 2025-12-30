@@ -42,8 +42,13 @@ export const rateLimit = (options: RateLimitOptions) => {
   }, windowMs);
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    // Get client identifier (IP address or user ID)
-    const identifier = req.user?.id || req.ip || req.socket.remoteAddress || 'unknown';
+    // Get client identifier (user ID for refresh token, IP for others)
+    let identifier: string;
+    if (req.path.includes('/refresh') && (req as any).refreshToken?.userId) {
+      identifier = (req as any).refreshToken.userId.toString();
+    } else {
+      identifier = (req as any).user?.id || req.ip || req.socket.remoteAddress || 'unknown';
+    }
     const key = `${req.path}:${identifier}`;
     const now = Date.now();
 
@@ -117,8 +122,8 @@ export const registerRateLimit = rateLimit({
 });
 
 export const refreshTokenRateLimit = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // 10 refresh attempts per window
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // 10 refresh attempts per minute per user
   message: 'Too many token refresh attempts, please try again later',
 });
 

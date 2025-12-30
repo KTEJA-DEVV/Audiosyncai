@@ -1,6 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import config from '@/config';
 
 interface LoginCredentials {
   email: string;
@@ -45,29 +44,29 @@ interface User {
 class AuthService {
   private api: AxiosInstance;
   private refreshTokenPromise: Promise<string> | null = null;
+  private accessToken: string | null = null; // Store in memory only
 
-  constructor() {
-    this.api = axios.create({
-      baseURL: API_URL,
-      withCredentials: true, // Include cookies for refresh token
-    });
+      constructor() {
+        this.api = axios.create({
+          baseURL: config.apiUrl,
+          withCredentials: true, // Include cookies for refresh token
+        });
 
     // Request interceptor: Add access token to requests
     this.api.interceptors.request.use(
-      (config) => {
-        const token = localStorage.getItem('access_token');
-        if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
+      (config: any) => {
+        if (this.accessToken) {
+          config.headers.Authorization = `Bearer ${this.accessToken}`;
         }
         return config;
       },
-      (error) => Promise.reject(error)
+      (error: any) => Promise.reject(error)
     );
 
     // Response interceptor: Handle token refresh
     this.api.interceptors.response.use(
-      (response) => response,
-      async (error) => {
+      (response: any) => response,
+      async (error: any) => {
         const originalRequest = error.config;
 
         // If 401 and not already retrying, try to refresh token
@@ -81,7 +80,10 @@ class AuthService {
           } catch (refreshError) {
             // Refresh failed, clear tokens and redirect to login
             this.clearTokens();
-            window.location.href = '/login';
+            // Don't redirect if already on login page
+            if (window.location.pathname !== '/login') {
+              window.location.href = '/login';
+            }
             return Promise.reject(refreshError);
           }
         }
@@ -101,7 +103,7 @@ class AuthService {
     );
     
     if (response.data.success && response.data.data.accessToken) {
-      localStorage.setItem('access_token', response.data.data.accessToken);
+      this.accessToken = response.data.data.accessToken; // Store in memory only
     }
     
     return response.data.data;
@@ -117,7 +119,7 @@ class AuthService {
     );
     
     if (response.data.success && response.data.data.accessToken) {
-      localStorage.setItem('access_token', response.data.data.accessToken);
+      this.accessToken = response.data.data.accessToken; // Store in memory only
     }
     
     return response.data.data;
@@ -162,7 +164,7 @@ class AuthService {
         );
 
         if (response.data.success && response.data.data.accessToken) {
-          localStorage.setItem('access_token', response.data.data.accessToken);
+          this.accessToken = response.data.data.accessToken; // Store in memory only
           return response.data.data.accessToken;
         }
 
@@ -182,14 +184,21 @@ class AuthService {
    * Clear all tokens
    */
   private clearTokens(): void {
-    localStorage.removeItem('access_token');
+    this.accessToken = null; // Clear from memory
   }
 
   /**
-   * Get stored access token
+   * Get stored access token (from memory only)
    */
   getAccessToken(): string | null {
-    return localStorage.getItem('access_token');
+    return this.accessToken;
+  }
+
+  /**
+   * Set access token (for OAuth callback)
+   */
+  setAccessToken(token: string): void {
+    this.accessToken = token;
   }
 
   /**
@@ -203,7 +212,21 @@ class AuthService {
    * OAuth login redirect
    */
   oauthLogin(provider: 'google' | 'github' | 'spotify'): void {
-    window.location.href = `${API_URL}/auth/${provider}`;
+    window.location.href = `${config.apiUrl}/auth/${provider}`;
+  }
+
+  /**
+   * Handle OAuth callback (extract token from URL)
+   */
+  handleOAuthCallback(): string | null {
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token');
+    if (token) {
+      this.setAccessToken(token);
+      // Clean up URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+    return token;
   }
 }
 

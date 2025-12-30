@@ -4,6 +4,8 @@ export interface IVote extends Document {
   userId: mongoose.Types.ObjectId;
   elementId: mongoose.Types.ObjectId; // Reference to Element (renamed from soundId)
   sessionId: mongoose.Types.ObjectId;
+  type?: 'upvote' | 'downvote'; // Vote type (optional, can use value instead)
+  round?: number; // Voting round number
   value: number; // -1 (dislike) to 1 (like), can be fractional
   comment?: string;
   createdAt: Date;
@@ -17,6 +19,9 @@ export interface IVoteModel extends Model<IVote> {
   findBySession(sessionId: string): Promise<IVote[]>;
   findByElement(elementId: string): Promise<IVote[]>;
   findByUser(userId: string): Promise<IVote[]>;
+  getVotesBySession(sessionId: string): Promise<IVote[]>;
+  getUserVotes(userId: string, sessionId?: string): Promise<IVote[]>;
+  getAggregatedVotes(sessionId: string): Promise<any>;
   getAggregatedStats(sessionId: string): Promise<any>;
   getElementStats(elementId: string): Promise<any>;
 }
@@ -40,6 +45,15 @@ const VoteSchema = new Schema<IVote, IVoteModel>(
       ref: 'Session',
       required: true,
       index: true,
+    },
+    type: {
+      type: String,
+      enum: ['upvote', 'downvote'],
+    },
+    round: {
+      type: Number,
+      default: 1,
+      min: [1, 'Round must be at least 1'],
     },
     value: {
       type: Number,
@@ -68,12 +82,15 @@ const VoteSchema = new Schema<IVote, IVoteModel>(
   }
 );
 
-// Compound indexes
-VoteSchema.index({ userId: 1, elementId: 1 }, { unique: true });
-VoteSchema.index({ sessionId: 1, elementId: 1 });
-VoteSchema.index({ sessionId: 1, createdAt: -1 });
-VoteSchema.index({ elementId: 1, createdAt: -1 });
-VoteSchema.index({ userId: 1, createdAt: -1 });
+// Compound indexes for performance
+VoteSchema.index({ sessionId: 1, userId: 1, elementId: 1 }, { unique: true }); // Prevent duplicate votes per session
+VoteSchema.index({ userId: 1, elementId: 1 }, { unique: true }); // Prevent duplicate votes (legacy)
+VoteSchema.index({ sessionId: 1, elementId: 1 }); // For session element votes
+VoteSchema.index({ sessionId: 1, userId: 1 }); // For user votes in session
+VoteSchema.index({ sessionId: 1, round: 1 }); // For votes by round
+VoteSchema.index({ sessionId: 1, createdAt: -1 }); // For session vote history
+VoteSchema.index({ elementId: 1, createdAt: -1 }); // For element vote history
+VoteSchema.index({ userId: 1, createdAt: -1 }); // For user vote history
 
 // Virtual: Vote sentiment
 VoteSchema.virtual('sentiment').get(function (this: IVote) {
@@ -141,6 +158,35 @@ VoteSchema.statics.findByUser = async function (
     .populate('elementId', 'title duration')
     .populate('sessionId', 'title')
     .sort({ createdAt: -1 });
+};
+
+// Static method: Get votes by session (alias for findBySession)
+VoteSchema.statics.getVotesBySession = async function (
+  sessionId: string
+): Promise<IVote[]> {
+  return this.findBySession(sessionId);
+};
+
+// Static method: Get user votes
+VoteSchema.statics.getUserVotes = async function (
+  userId: string,
+  sessionId?: string
+): Promise<IVote[]> {
+  const query: any = { userId };
+  if (sessionId) {
+    query.sessionId = sessionId;
+  }
+  return this.find(query)
+    .populate('elementId', 'title duration')
+    .populate('sessionId', 'title')
+    .sort({ createdAt: -1 });
+};
+
+// Static method: Get aggregated votes (alias for getAggregatedStats)
+VoteSchema.statics.getAggregatedVotes = async function (
+  sessionId: string
+): Promise<any> {
+  return this.getAggregatedStats(sessionId);
 };
 
 // Static method: Get aggregated stats for session
@@ -219,7 +265,7 @@ VoteSchema.statics.getElementStats = async function (
   };
 };
 
-// Post-save middleware: Update user stats
+// Post-save middleware: Update user stats and element vote counts
 VoteSchema.post('save', async function (doc: IVote) {
   if ((doc as any).isNew) {
     const User = mongoose.model('User');
@@ -233,12 +279,27 @@ VoteSchema.post('save', async function (doc: IVote) {
     
     const element = await Element.findById(doc.elementId);
     if (element) {
+      // Increment vote count based on type
+      if (doc.type === 'upvote' || doc.value > 0) {
+        await element.incrementVote('up');
+      } else if (doc.type === 'downvote' || doc.value < 0) {
+        await element.incrementVote('down');
+      }
       await element.updateStats();
     }
     
     const session = await Session.findById(doc.sessionId);
     if (session) {
       await session.updateStats();
+      
+      // Update participant vote count
+      const participant = session.participants.find(
+        (p: any) => p.userId.toString() === doc.userId.toString()
+      );
+      if (participant) {
+        participant.votesCount = (participant.votesCount || 0) + 1;
+        await session.save();
+      }
     }
   }
 });

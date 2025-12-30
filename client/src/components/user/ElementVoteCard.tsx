@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, memo, useCallback } from 'react';
 import { Card, Button } from '../ui';
 import { Play, Pause } from 'lucide-react';
 import { cn } from '@/utils/cn';
@@ -44,11 +44,15 @@ const ElementVoteCard = ({
     showPreview ? element.audioUrl : undefined
   );
 
-  const handleVote = (vote: 'up' | 'down') => {
+  const handleVote = useCallback((vote: 'up' | 'down') => {
     onVote(element.id, vote);
-  };
+  }, [element.id, onVote]);
 
   const swipeVote = useSwipeVote(handleVote, 50);
+
+  const handleTogglePreview = useCallback(() => {
+    setShowPreview(prev => !prev);
+  }, []);
 
   return (
     <Card
@@ -106,7 +110,7 @@ const ElementVoteCard = ({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setShowPreview(!showPreview)}
+            onClick={handleTogglePreview}
             leftIcon={showPreview ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           >
             {showPreview ? 'Hide' : 'Preview'}
@@ -128,5 +132,5 @@ const ElementVoteCard = ({
   );
 };
 
-export default ElementVoteCard;
+export default memo(ElementVoteCard);
 

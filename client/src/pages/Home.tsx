@@ -10,7 +10,7 @@ const Home = () => {
     >
       <div className="container mx-auto px-4 py-section">
         <div className="max-w-4xl mx-auto text-center">
-          <h1 className="text-3xl font-display font-semibold text-text-primary mb-4">
+          <h1 className="text-3xl font-sans font-semibold text-text-primary mb-4">
             AudioSync
           </h1>
           <p className="text-text-secondary text-base">

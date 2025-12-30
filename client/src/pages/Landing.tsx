@@ -17,7 +17,7 @@ const Landing = () => {
       {/* Hero Section */}
       <section className="max-w-[800px] mx-auto px-4 py-24 md:py-32">
         <div className="text-center space-y-6">
-          <h1 className="text-3xl md:text-4xl text-text-primary font-display font-medium leading-tight">
+          <h1 className="text-3xl md:text-4xl text-text-primary font-sans font-medium leading-tight">
             Create music together in real-time
           </h1>
           <p className="text-lg text-text-secondary max-w-2xl mx-auto">

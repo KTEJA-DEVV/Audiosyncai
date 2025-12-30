@@ -34,7 +34,7 @@ export const colors = {
 export const typography = {
   fontFamily: {
     sans: ['Inter', 'system-ui', 'sans-serif'],
-    display: ['Satoshi', 'Inter', 'sans-serif'],
+    // Removed Satoshi - using Inter for all text
     mono: ['JetBrains Mono', 'monospace'],
   },
   fontSize: {

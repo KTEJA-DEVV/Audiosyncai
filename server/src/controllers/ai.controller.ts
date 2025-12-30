@@ -182,3 +182,145 @@ export const getVotingPatterns = async (
   }
 };
 
+/**
+ * Get word cloud data
+ * GET /api/ai/word-cloud/:sessionId
+ */
+export const getWordCloud = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        error: { message: 'Not authenticated' },
+      });
+      return;
+    }
+
+    const { sessionId } = req.params;
+
+    const session = await Session.findById(sessionId);
+    if (!session) {
+      res.status(404).json({
+        success: false,
+        error: { message: 'Session not found' },
+      });
+      return;
+    }
+
+    if (session.producerId.toString() !== req.user.id) {
+      res.status(403).json({
+        success: false,
+        error: { message: 'Not authorized' },
+      });
+      return;
+    }
+
+    const feedback = await Feedback.find({ targetId: sessionId, targetType: 'session' });
+    const feedbackTexts = feedback.map((f) => f.content || '').filter((t) => t.length > 0);
+
+    if (feedbackTexts.length === 0) {
+      res.json({
+        success: true,
+        data: { keywords: [] },
+      });
+      return;
+    }
+
+    // Aggregate keywords from all feedback
+    const allKeywords = await Promise.all(
+      feedbackTexts.map((text) => feedbackService.extractKeywords(text, 10))
+    );
+
+    // Combine and aggregate keywords
+    const keywordMap = new Map<string, { frequency: number; relevance: number }>();
+    allKeywords.forEach((kw) => {
+      kw.keywords.forEach((k) => {
+        const existing = keywordMap.get(k.word);
+        if (existing) {
+          existing.frequency += k.frequency;
+          existing.relevance = Math.max(existing.relevance, k.relevance);
+        } else {
+          keywordMap.set(k.word, { frequency: k.frequency, relevance: k.relevance });
+        }
+      });
+    });
+
+    const keywords = Array.from(keywordMap.entries())
+      .map(([word, data]) => ({
+        word,
+        frequency: data.frequency,
+        relevance: data.relevance,
+      }))
+      .sort((a, b) => b.frequency - a.frequency)
+      .slice(0, 30);
+
+    res.json({
+      success: true,
+      data: { keywords },
+    });
+  } catch (error: any) {
+    next(error);
+  }
+};
+
+/**
+ * Get session summary
+ * POST /api/ai/summary/:sessionId
+ */
+export const getSessionSummary = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      res.status(401).json({
+        success: false,
+        error: { message: 'Not authenticated' },
+      });
+      return;
+    }
+
+    const { sessionId } = req.params;
+
+    const session = await Session.findById(sessionId);
+    if (!session) {
+      res.status(404).json({
+        success: false,
+        error: { message: 'Session not found' },
+      });
+      return;
+    }
+
+    if (session.producerId.toString() !== req.user.id) {
+      res.status(403).json({
+        success: false,
+        error: { message: 'Not authorized' },
+      });
+      return;
+    }
+
+    const elements = await Element.find({ _id: { $in: session.elements } });
+    const votes = await Vote.find({ sessionId: session._id });
+    const feedback = await Feedback.find({ targetId: sessionId, targetType: 'session' });
+
+    const insights = await insightsService.generateSessionInsights(
+      session,
+      elements,
+      votes,
+      feedback
+    );
+
+    res.json({
+      success: true,
+      data: { summary: insights },
+    });
+  } catch (error: any) {
+    next(error);
+  }
+};
+

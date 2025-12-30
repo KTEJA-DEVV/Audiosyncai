@@ -40,18 +40,18 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const sizes = {
-      sm: 'h-9 px-3 text-xs min-h-[44px]', // Minimum 44px for touch
-      md: 'h-11 px-4 text-sm min-h-[44px]',
-      lg: 'h-12 px-5 text-base min-h-[44px]',
+      sm: 'h-8 px-3 text-xs',
+      md: 'h-10 px-4 text-sm',
+      lg: 'h-11 px-5 text-base',
     };
 
     const isDisabled = disabled || isLoading;
 
     const motionProps = Component === 'button' || Component === Link
       ? {
-          whileHover: !isDisabled ? { scale: 1.02 } : {},
-          whileTap: !isDisabled ? { scale: 0.98 } : {},
-          transition: { duration: 0.15 },
+          whileHover: !isDisabled ? { scale: 1.01 } : {},
+          whileTap: !isDisabled ? { scale: 0.99 } : {},
+          transition: { duration: 0.2, ease: 'easeOut' },
         }
       : {};
 

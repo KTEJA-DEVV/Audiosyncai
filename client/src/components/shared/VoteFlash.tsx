@@ -30,7 +30,7 @@ const VoteFlash = ({ isFlashing, children, className = '' }: VoteFlashProps) => 
             initial={{ opacity: 0, backgroundColor: 'rgba(62, 214, 194, 0.15)' }}
             animate={{ opacity: 1, backgroundColor: 'rgba(62, 214, 194, 0.15)' }}
             exit={{ opacity: 0, backgroundColor: 'transparent' }}
-            transition={{ duration: 0.3 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
             className="absolute inset-0 rounded-md pointer-events-none"
             style={{ zIndex: 0 }}
           />

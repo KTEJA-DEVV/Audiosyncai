@@ -54,9 +54,10 @@ const SessionsList = ({ sessions, onCreateSession }: SessionsListProps) => {
 
   const handleSessionAction = (sessionId: string, action: 'open' | 'view') => {
     if (action === 'open') {
-      navigate(`/sessions/${sessionId}`);
+      navigate(`/producer/session/${sessionId}`);
     } else {
-      navigate(`/sessions/${sessionId}/view`);
+      // View is same as open for now
+      navigate(`/producer/session/${sessionId}`);
     }
   };
 

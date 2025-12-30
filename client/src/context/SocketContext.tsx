@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { useAuth } from './AuthContext';
+import { useAuthUser } from '@/hooks/useAuthUser';
 
 type ConnectionState = 'connecting' | 'connected' | 'disconnected' | 'error';
 
@@ -24,7 +24,7 @@ const SocketContext = createContext<SocketContextType | undefined>(undefined);
 export const SocketProvider = ({ children }: { children: ReactNode }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
-  const { user } = useAuth();
+  const user = useAuthUser();
   const eventQueue = useRef<QueuedEvent[]>([]);
   const reconnectAttempts = useRef(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -88,7 +88,7 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
-    const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000';
     const token = localStorage.getItem('auth_token');
 
     const newSocket = io(socketUrl, {
@@ -129,7 +129,10 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
       }
+      // Remove all listeners before closing
+      newSocket.removeAllListeners();
       newSocket.close();
     };
   }, [user, flushEventQueue]);

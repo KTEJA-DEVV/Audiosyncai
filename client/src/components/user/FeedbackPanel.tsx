@@ -66,8 +66,8 @@ const FeedbackPanel = ({
   return (
     <div
       className={cn(
-        'fixed inset-0 z-[1050] bg-background/80 backdrop-blur-sm',
-        'md:relative md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none',
+        'fixed inset-0 z-[1050] bg-background/80',
+        'md:relative md:inset-auto md:z-auto md:bg-transparent',
         className
       )}
       onClick={onClose}

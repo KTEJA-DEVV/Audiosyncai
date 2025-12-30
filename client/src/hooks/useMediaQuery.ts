@@ -43,5 +43,22 @@ export const useIsTablet = () => useMediaQuery('(min-width: 641px) and (max-widt
 export const useIsDesktop = () => useMediaQuery('(min-width: 1025px)');
 export const useIsTouch = () => useMediaQuery('(pointer: coarse)');
 
+/**
+ * Combined hook for responsive layout
+ */
+export const useResponsive = () => {
+  const isMobile = useIsMobile();
+  const isTablet = useIsTablet();
+  const isDesktop = useIsDesktop();
+  const isTouch = useIsTouch();
+
+  return {
+    isMobile,
+    isTablet,
+    isDesktop,
+    isTouch,
+  };
+};
+
 export default useMediaQuery;
 

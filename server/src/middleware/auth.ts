@@ -10,6 +10,9 @@ export interface AuthRequest extends Request {
   body: any;
   query: any;
   params: any;
+  cookies?: {
+    [key: string]: string;
+  };
 }
 
 /**

@@ -53,31 +53,17 @@ A collaborative music creation platform where producers upload sounds and audien
 
 3. **Set up environment variables**
    
-   **Server** (`server/.env`):
-   ```env
-   NODE_ENV=development
-   PORT=5000
-   MONGODB_URI=mongodb://localhost:27017/audiosync
-   JWT_SECRET=your-jwt-secret
-   JWT_REFRESH_SECRET=your-refresh-secret
-   OPENAI_API_KEY=your-openai-key
-   DEEPGRAM_API_KEY=your-deepgram-key
-   CLOUDINARY_CLOUD_NAME=your-cloud-name
-   CLOUDINARY_API_KEY=your-api-key
-   CLOUDINARY_API_SECRET=your-api-secret
-   GOOGLE_CLIENT_ID=your-google-client-id
-   GOOGLE_CLIENT_SECRET=your-google-client-secret
-   GITHUB_CLIENT_ID=your-github-client-id
-   GITHUB_CLIENT_SECRET=your-github-client-secret
-   SPOTIFY_CLIENT_ID=your-spotify-client-id
-   SPOTIFY_CLIENT_SECRET=your-spotify-client-secret
-   FRONTEND_URL=http://localhost:5173
+   ```bash
+   # Server
+   cp server/env.example server/.env
+   # Edit server/.env with your values
+   
+   # Client
+   cp client/env.example client/.env
+   # Edit client/.env with your values
    ```
-
-   **Client** (`client/.env`):
-   ```env
-   VITE_API_URL=http://localhost:5000/api
-   ```
+   
+   See `server/env.example` and `client/env.example` for all required variables.
 
 4. **Start MongoDB** (if running locally)
    ```bash
@@ -103,14 +89,14 @@ A collaborative music creation platform where producers upload sounds and audien
 
 ### Option 2: Docker Compose
 
-1. **Create `.env` file in root**
-   ```env
-   MONGO_USERNAME=admin
-   MONGO_PASSWORD=password
-   MONGO_DATABASE=audiosync
-   JWT_SECRET=your-jwt-secret
-   JWT_REFRESH_SECRET=your-refresh-secret
-   # ... (add all other environment variables)
+1. **Set up environment variables**
+   ```bash
+   # Copy example files
+   cp server/env.example server/.env
+   cp client/env.example client/.env
+   
+   # Create root .env for docker-compose (or set in your shell)
+   # Copy all variables from server/env.example
    ```
 
 2. **Start all services**
@@ -122,6 +108,16 @@ A collaborative music creation platform where producers upload sounds and audien
    ```bash
    docker-compose logs -f
    ```
+
+4. **Stop services**
+   ```bash
+   docker-compose down
+   ```
+   
+   **Note**: Services run on:
+   - MongoDB: `localhost:27017`
+   - Server: `localhost:5000`
+   - Client: `localhost:80` (or `http://localhost`)
 
 ## 📁 Project Structure
 
@@ -232,9 +228,18 @@ Set all required environment variables in your production environment:
 ### CI/CD
 
 GitHub Actions workflows are configured for:
-- Automated testing on push/PR
-- Docker image building
-- Deployment (configure secrets in GitHub)
+- **CI** (`.github/workflows/ci.yml`): Automated testing, linting, type-checking, and building on push/PR
+- **Deploy** (`.github/workflows/deploy.yml`): Automated deployment to production (configure secrets in GitHub)
+
+**Required GitHub Secrets:**
+- `VITE_API_URL` - Production API URL for client builds
+- Platform-specific secrets (Railway, Render, Vercel, Netlify, etc.) as needed
+
+**Workflow Features:**
+- Runs on push to `main`/`develop` and pull requests
+- Parallel job execution for faster CI
+- Coverage reports uploaded to Codecov
+- Build verification before deployment
 
 ## 📚 API Documentation
 
@@ -262,7 +267,18 @@ See [API.md](./API.md) for complete API documentation.
 
 ## 📝 Environment Variables
 
-See `.env.example` files in `server/` and `client/` directories for all required variables.
+See `env.example` files in `server/` and `client/` directories for all required variables.
+
+**Quick Setup:**
+```bash
+# Server
+cp server/env.example server/.env
+# Edit server/.env with your values
+
+# Client
+cp client/env.example client/.env
+# Edit client/.env with your values
+```
 
 ## 🤝 Contributing
 
@@ -281,7 +297,7 @@ ISC
 For issues and questions:
 - Open an issue on GitHub
 - Check [API.md](./API.md) for API documentation
-- Review environment setup in `.env.example` files
+- Review environment setup in `env.example` files
 
 ## 🗺 Roadmap
 

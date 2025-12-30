@@ -40,7 +40,7 @@ const Tooltip = ({ content, children, position = 'top', delay = 150, className }
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.1, delay: delay / 1000 }}
+            transition={{ duration: 0.2, ease: 'easeOut', delay: delay / 1000 }}
             className={cn(
               'absolute z-[1070] px-2.5 py-1.5 bg-surface-elevated border border-border rounded-md text-xs text-text-secondary whitespace-nowrap',
               positions[position],

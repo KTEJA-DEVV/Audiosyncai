@@ -7,7 +7,9 @@ export interface IFeedback extends Document {
   content: string;
   type: 'comment' | 'suggestion' | 'question' | 'review';
   parentId?: mongoose.Types.ObjectId; // For threaded comments
+  audioUrl?: string; // For voice feedback
   transcription?: string; // For voice feedback
+  isProcessed: boolean;
   sentiment?: {
     score: number; // -1 to 1
     label: 'positive' | 'neutral' | 'negative';
@@ -71,9 +73,17 @@ const FeedbackSchema = new Schema<IFeedback, IFeedbackModel>(
       ref: 'Feedback',
       index: true,
     },
+    audioUrl: {
+      type: String,
+    },
     transcription: {
       type: String,
       trim: true,
+    },
+    isProcessed: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     sentiment: {
       score: {
@@ -147,6 +157,23 @@ FeedbackSchema.pre('save', function (next) {
     return next(new Error('Feedback content cannot be empty'));
   }
   next();
+});
+
+// Post-save middleware: Trigger AI processing queue
+FeedbackSchema.post('save', async function (doc: IFeedback) {
+  // Only process if not already processed and has content/audio
+  if (!doc.isProcessed && (doc.content || doc.audioUrl)) {
+    // Trigger AI processing job (this would be handled by a job queue in production)
+    // For now, we'll just mark it as needing processing
+    // In production, you'd use something like Bull, Agenda, or similar
+    try {
+      // Example: Queue AI processing job
+      // await aiProcessingQueue.add('processFeedback', { feedbackId: doc._id });
+      console.log(`Feedback ${doc._id} queued for AI processing`);
+    } catch (error) {
+      console.error('Error queueing feedback for AI processing:', error);
+    }
+  }
 });
 
 // Instance method: Edit feedback

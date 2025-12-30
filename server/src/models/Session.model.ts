@@ -7,10 +7,12 @@ export interface ISession extends Document {
   description?: string;
   elements: mongoose.Types.ObjectId[];
   inviteCode: string;
+  status: 'waiting' | 'active' | 'paused' | 'ended';
   participants: Array<{
     userId: mongoose.Types.ObjectId;
     joinedAt: Date;
     isActive: boolean;
+    votesCount?: number;
   }>;
   isLive: boolean;
   isArchived: boolean;
@@ -41,6 +43,7 @@ export interface ISession extends Document {
   updateStats(): Promise<void>;
   addParticipant(userId: mongoose.Types.ObjectId): Promise<void>;
   removeParticipant(userId: mongoose.Types.ObjectId): Promise<void>;
+  updateStatus(status: 'waiting' | 'active' | 'paused' | 'ended'): Promise<void>;
 }
 
 export interface ISessionModel extends Model<ISession> {
@@ -84,23 +87,6 @@ const SessionSchema = new Schema<ISession, ISessionModel>(
       uppercase: true,
       trim: true,
     },
-    participants: [
-      {
-        userId: {
-          type: Schema.Types.ObjectId,
-          ref: 'User',
-          required: true,
-        },
-        joinedAt: {
-          type: Date,
-          default: Date.now,
-        },
-        isActive: {
-          type: Boolean,
-          default: true,
-        },
-      },
-    ],
     isLive: {
       type: Boolean,
       default: false,
@@ -116,6 +102,33 @@ const SessionSchema = new Schema<ISession, ISessionModel>(
       default: 0,
       min: [0, 'Current element index must be non-negative'],
     },
+    status: {
+      type: String,
+      enum: ['waiting', 'active', 'paused', 'ended'],
+      default: 'waiting',
+      index: true,
+    },
+    participants: [
+      {
+        userId: {
+          type: Schema.Types.ObjectId,
+          ref: 'User',
+          required: true,
+        },
+        joinedAt: {
+          type: Date,
+          default: Date.now,
+        },
+        isActive: {
+          type: Boolean,
+          default: true,
+        },
+        votesCount: {
+          type: Number,
+          default: 0,
+        },
+      },
+    ],
     settings: {
       allowVoting: {
         type: Boolean,
@@ -124,6 +137,16 @@ const SessionSchema = new Schema<ISession, ISessionModel>(
       allowComments: {
         type: Boolean,
         default: true,
+      },
+      allowAnonymous: {
+        type: Boolean,
+        default: false,
+      },
+      maxParticipants: {
+        type: Number,
+        default: 100,
+        min: [1, 'Max participants must be at least 1'],
+        max: [1000, 'Max participants cannot exceed 1000'],
       },
       maxElements: {
         type: Number,
@@ -180,15 +203,16 @@ const SessionSchema = new Schema<ISession, ISessionModel>(
   }
 );
 
-// Indexes
-SessionSchema.index({ producerId: 1, createdAt: -1 });
-SessionSchema.index({ isLive: 1, createdAt: -1 });
-SessionSchema.index({ isArchived: 1, createdAt: -1 });
-SessionSchema.index({ title: 'text', description: 'text' });
-SessionSchema.index({ createdAt: -1 });
-SessionSchema.index({ 'stats.averageRating': -1 });
-SessionSchema.index({ isLive: 1, isArchived: 1, createdAt: -1 });
-SessionSchema.index({ inviteCode: 1 }, { unique: true, sparse: true });
+// Indexes for performance
+SessionSchema.index({ producerId: 1, createdAt: -1 }); // For listing producer sessions
+SessionSchema.index({ producerId: 1, isLive: 1 }); // Compound index for producer active sessions
+SessionSchema.index({ isLive: 1, createdAt: -1 }); // For active sessions
+SessionSchema.index({ isArchived: 1, createdAt: -1 }); // For archived sessions
+SessionSchema.index({ title: 'text', description: 'text' }); // Text search
+SessionSchema.index({ createdAt: -1 }); // General sorting
+SessionSchema.index({ 'stats.averageRating': -1 }); // Rating sorting
+SessionSchema.index({ isLive: 1, isArchived: 1, createdAt: -1 }); // Compound for filtering
+SessionSchema.index({ inviteCode: 1 }, { unique: true, sparse: true }); // Invite code lookup
 
 // Virtual: Element count
 SessionSchema.virtual('elementCount').get(function () {
@@ -278,7 +302,7 @@ SessionSchema.methods.removeElement = async function (
 
 // Instance method: Start session
 SessionSchema.methods.startSession = async function (): Promise<void> {
-  if (this.isLive) {
+  if (this.isLive || this.status === 'active') {
     throw new Error('Session is already live');
   }
   
@@ -286,22 +310,19 @@ SessionSchema.methods.startSession = async function (): Promise<void> {
     throw new Error('Cannot start session without elements');
   }
   
-  this.isLive = true;
-  this.startedAt = new Date();
+  await this.updateStatus('active');
   this.currentElementIndex = 0;
   await this.save();
 };
 
 // Instance method: End session
 SessionSchema.methods.endSession = async function (): Promise<void> {
-  if (!this.isLive) {
+  if (!this.isLive && this.status !== 'active') {
     throw new Error('Session is not live');
   }
   
-  this.isLive = false;
-  this.endedAt = new Date();
+  await this.updateStatus('ended');
   await this.updateStats();
-  await this.save();
 };
 
 // Instance method: Get current element
@@ -340,6 +361,12 @@ SessionSchema.methods.updateStats = async function (): Promise<void> {
 SessionSchema.methods.addParticipant = async function (
   userId: mongoose.Types.ObjectId
 ): Promise<void> {
+  // Check max participants
+  const activeCount = this.participants.filter((p: any) => p.isActive).length;
+  if (activeCount >= this.settings.maxParticipants) {
+    throw new Error('Maximum participants reached');
+  }
+  
   const existingIndex = this.participants.findIndex(
     (p: any) => p.userId.toString() === userId.toString()
   );
@@ -348,12 +375,14 @@ SessionSchema.methods.addParticipant = async function (
     // Update existing participant
     this.participants[existingIndex].isActive = true;
     this.participants[existingIndex].joinedAt = new Date();
+    this.participants[existingIndex].votesCount = this.participants[existingIndex].votesCount || 0;
   } else {
     // Add new participant
     this.participants.push({
       userId,
       joinedAt: new Date(),
       isActive: true,
+      votesCount: 0,
     });
   }
   

@@ -15,6 +15,13 @@ export const initializeSocket = (httpServer: HTTPServer): void => {
       credentials: true,
     },
     transports: ['websocket', 'polling'],
+    // Enable message compression
+    perMessageDeflate: {
+      threshold: 1024, // Only compress messages larger than 1KB
+      zlibDeflateOptions: {
+        chunkSize: 16384, // 16KB chunks
+      },
+    },
   });
 
   // Apply authentication middleware

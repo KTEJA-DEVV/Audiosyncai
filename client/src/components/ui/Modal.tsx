@@ -100,11 +100,10 @@ const Modal = ({
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.8 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-background z-[1040]"
-            style={{ opacity: 0.8 }}
+            className="fixed inset-0 bg-background/80 z-[1040]"
             onClick={closeOnBackdropClick ? onClose : undefined}
           />
 

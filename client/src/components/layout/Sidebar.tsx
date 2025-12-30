@@ -25,7 +25,7 @@ const navItems: NavItem[] = [
     id: 'sessions',
     label: 'Sessions',
     icon: <Music className="w-4 h-4" />,
-    path: '/sessions',
+    path: '/dashboard', // Sessions are managed from dashboard
   },
   {
     id: 'history',

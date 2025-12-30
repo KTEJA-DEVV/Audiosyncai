@@ -46,7 +46,7 @@ const DashboardStats = ({ stats }: DashboardStatsProps) => {
             <p className="text-xs text-text-muted uppercase tracking-wide">
               {stat.label}
             </p>
-            <p className="text-2xl text-text-primary font-display font-semibold">
+            <p className="text-2xl text-text-primary font-sans font-semibold">
               {stat.value}
             </p>
           </div>

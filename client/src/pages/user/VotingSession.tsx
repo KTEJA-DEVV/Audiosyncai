@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import UserSessionHeader from '@/components/user/UserSessionHeader';
 import VotingPanel from '@/components/user/VotingPanel';
@@ -12,6 +12,8 @@ import { useVoterSession } from '@/hooks/useVoterSession';
 import LoadingState from '@/components/shared/LoadingState';
 import ErrorMessage from '@/components/shared/ErrorMessage';
 import { EmptyState } from '@/components/ui';
+import { validateSessionId } from '@/types/routes';
+import NotFound from '@/pages/NotFound';
 
 /**
  * VotingSession - User voting interface
@@ -19,8 +21,22 @@ import { EmptyState } from '@/components/ui';
  */
 const VotingSession = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'drums' | 'bass' | 'melody' | 'vocals' | 'fx'>('all');
+
+  // Validate session ID
+  useEffect(() => {
+    if (sessionId && !validateSessionId(sessionId)) {
+      // Invalid session ID format, redirect to 404
+      navigate('/404', { replace: true });
+    }
+  }, [sessionId, navigate]);
+
+  // Show 404 if sessionId is invalid
+  if (!sessionId || !validateSessionId(sessionId)) {
+    return <NotFound />;
+  }
 
   const {
     session,

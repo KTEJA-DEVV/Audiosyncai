@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '@/components/layout/Layout';
 import SessionHeader from '@/components/producer/SessionHeader';
@@ -14,6 +14,8 @@ import { useProducerSession } from '@/hooks/useProducerSession';
 import LoadingState from '@/components/shared/LoadingState';
 import ErrorMessage from '@/components/shared/ErrorMessage';
 import { EmptyState } from '@/components/ui';
+import { validateSessionId } from '@/types/routes';
+import NotFound from '@/pages/NotFound';
 
 /**
  * LiveSession - Producer live session interface
@@ -22,6 +24,19 @@ import { EmptyState } from '@/components/ui';
 const LiveSession = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
+
+  // Validate session ID
+  useEffect(() => {
+    if (sessionId && !validateSessionId(sessionId)) {
+      // Invalid session ID format, redirect to 404
+      navigate('/404', { replace: true });
+    }
+  }, [sessionId, navigate]);
+
+  // Show 404 if sessionId is invalid
+  if (!sessionId || !validateSessionId(sessionId)) {
+    return <NotFound />;
+  }
   const [playingElementId, setPlayingElementId] = useState<string | null>(null);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [selectedElements, setSelectedElements] = useState<any[]>([]);

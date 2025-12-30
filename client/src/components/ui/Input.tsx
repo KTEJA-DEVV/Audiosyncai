@@ -42,7 +42,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             ref={ref}
             type={inputType}
             className={cn(
-              'w-full h-11 bg-background border rounded-[10px] px-[14px] text-text-primary placeholder:text-text-muted',
+              'w-full h-[44px] bg-background border rounded-[10px] px-[14px] text-text-primary placeholder:text-text-muted',
               'focus:outline-none focus:border-accent transition-colors duration-200',
               'disabled:opacity-50 disabled:cursor-not-allowed',
               (error === true || typeof error === 'string') ? 'border-error' : 'border-border',

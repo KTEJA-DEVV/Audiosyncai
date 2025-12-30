@@ -10,14 +10,20 @@ export interface IUser extends Document {
   avatar?: string;
   oauthProvider?: 'google' | 'github' | 'spotify';
   oauthId?: string;
+  provider?: 'google' | 'github' | 'spotify' | 'local';
+  providerId?: string;
+  refreshTokens?: string[];
   bio?: string;
   isVerified: boolean;
   isActive: boolean;
   lastLoginAt?: Date;
   stats: {
+    sessionsHosted: number;
+    sessionsJoined: number;
     sessionsCreated: number;
     elementsUploaded: number;
     votesCast: number;
+    totalVotesReceived: number;
     songsCreated: number;
   };
   preferences: {
@@ -26,7 +32,9 @@ export interface IUser extends Document {
       push: boolean;
       sessionUpdates: boolean;
       newSongs: boolean;
+      emailUpdates: boolean;
     };
+    preferredGenres?: string[];
   };
   createdAt: Date;
   updatedAt: Date;
@@ -34,6 +42,7 @@ export interface IUser extends Document {
   // Instance methods
   comparePassword(candidatePassword: string): Promise<boolean>;
   generateAuthToken(): string;
+  generateRefreshToken(): string;
   toJSON(): any;
 }
 
@@ -102,7 +111,28 @@ const UserSchema = new Schema<IUser, IUserModel>(
     lastLoginAt: {
       type: Date,
     },
+    provider: {
+      type: String,
+      enum: ['google', 'github', 'spotify', 'local'],
+      default: 'local',
+    },
+    providerId: {
+      type: String,
+    },
+    refreshTokens: {
+      type: [String],
+      default: [],
+      select: false, // Don't return by default
+    },
     stats: {
+      sessionsHosted: {
+        type: Number,
+        default: 0,
+      },
+      sessionsJoined: {
+        type: Number,
+        default: 0,
+      },
       sessionsCreated: {
         type: Number,
         default: 0,
@@ -112,6 +142,10 @@ const UserSchema = new Schema<IUser, IUserModel>(
         default: 0,
       },
       votesCast: {
+        type: Number,
+        default: 0,
+      },
+      totalVotesReceived: {
         type: Number,
         default: 0,
       },
@@ -138,6 +172,14 @@ const UserSchema = new Schema<IUser, IUserModel>(
           type: Boolean,
           default: true,
         },
+        emailUpdates: {
+          type: Boolean,
+          default: false,
+        },
+      },
+      preferredGenres: {
+        type: [String],
+        default: [],
       },
     },
   },
@@ -204,6 +246,27 @@ UserSchema.methods.generateAuthToken = function (this: IUser): string {
     email: this.email,
     role: this.role,
   });
+};
+
+// Instance method: Generate refresh token
+UserSchema.methods.generateRefreshToken = function (this: IUser): string {
+  const crypto = require('crypto');
+  const refreshToken = crypto.randomBytes(40).toString('hex');
+  
+  // Add to refreshTokens array (if not already present)
+  if (!this.refreshTokens) {
+    this.refreshTokens = [];
+  }
+  
+  // Keep only last 5 refresh tokens
+  if (this.refreshTokens.length >= 5) {
+    this.refreshTokens = this.refreshTokens.slice(-4);
+  }
+  
+  this.refreshTokens.push(refreshToken);
+  this.save();
+  
+  return refreshToken;
 };
 
 // Instance method: Convert to JSON (remove sensitive data)

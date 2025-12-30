@@ -33,45 +33,56 @@ export const useAudioPlayer = (audioUrl?: string) => {
 
     const audio = new Audio(audioUrl);
     audioRef.current = audio;
+    let mounted = true;
 
     // Event handlers
     const handleLoadedMetadata = () => {
-      setState((prev) => ({
-        ...prev,
-        duration: audio.duration,
-        isLoading: false,
-      }));
+      if (mounted) {
+        setState((prev) => ({
+          ...prev,
+          duration: audio.duration,
+          isLoading: false,
+        }));
+      }
     };
 
     const handleTimeUpdate = () => {
-      setState((prev) => ({
-        ...prev,
-        currentTime: audio.currentTime,
-      }));
+      if (mounted) {
+        setState((prev) => ({
+          ...prev,
+          currentTime: audio.currentTime,
+        }));
+      }
     };
 
     const handleEnded = () => {
-      setState((prev) => ({
-        ...prev,
-        isPlaying: false,
-        currentTime: 0,
-      }));
+      if (mounted) {
+        setState((prev) => ({
+          ...prev,
+          isPlaying: false,
+          currentTime: 0,
+        }));
+      }
     };
 
     const handleError = () => {
-      setState((prev) => ({
-        ...prev,
-        error: 'Failed to load audio',
-        isLoading: false,
-        isPlaying: false,
-      }));
+      if (mounted) {
+        setState((prev) => ({
+          ...prev,
+          error: 'Failed to load audio',
+          isLoading: false,
+          isPlaying: false,
+        }));
+      }
     };
 
     const handleLoadStart = () => {
-      setState((prev) => ({
-        ...prev,
-        isLoading: true,
-      }));
+      if (mounted) {
+        setState((prev) => ({
+          ...prev,
+          isLoading: true,
+        }));
+      }
     };
 
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
@@ -81,6 +92,7 @@ export const useAudioPlayer = (audioUrl?: string) => {
     audio.addEventListener('loadstart', handleLoadStart);
 
     return () => {
+      mounted = false;
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('ended', handleEnded);
@@ -88,6 +100,10 @@ export const useAudioPlayer = (audioUrl?: string) => {
       audio.removeEventListener('loadstart', handleLoadStart);
       audio.pause();
       audio.src = '';
+      // Revoke blob URL if it's a blob
+      if (audioUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(audioUrl);
+      }
     };
   }, [audioUrl]);
 

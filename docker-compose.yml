@@ -52,9 +52,6 @@ services:
         condition: service_healthy
     networks:
       - audiosync-network
-    volumes:
-      - ./server:/app
-      - /app/node_modules
 
   client:
     build:
@@ -63,16 +60,13 @@ services:
     container_name: audiosync-client
     restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "80:80"
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:5000/api}
     depends_on:
       - server
     networks:
       - audiosync-network
-    volumes:
-      - ./client:/app
-      - /app/node_modules
 
 volumes:
   mongodb_data:

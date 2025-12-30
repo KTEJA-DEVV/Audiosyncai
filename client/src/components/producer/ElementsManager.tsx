@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo, useCallback, memo } from 'react';
 import { Play, Pause, Trash2, MoreVertical } from 'lucide-react';
 import { Card, Badge, Button, Dropdown } from '../ui';
 import { cn } from '@/utils/cn';
@@ -51,43 +51,47 @@ const ElementsManager = ({
     other: 'Other',
   };
 
-  const filteredElements = elements.filter((element) => {
-    if (filter === 'all') return true;
-    return element.type === filter;
-  });
+  const filteredElements = useMemo(() => {
+    return elements.filter((element) => {
+      if (filter === 'all') return true;
+      return element.type === filter;
+    });
+  }, [elements, filter]);
 
-  const formatDuration = (seconds: number): string => {
+  const formatDuration = useCallback((seconds: number): string => {
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
+  }, []);
 
-  const handlePlayPause = (element: Element) => {
+  const handlePlayPause = useCallback((element: Element) => {
     if (playingElementId === element.id) {
       onPause?.();
     } else {
       onPlay?.(element.id);
     }
-  };
+  }, [playingElementId, onPause, onPlay]);
 
-  const handleDelete = (elementId: string) => {
+  const handleDelete = useCallback((elementId: string) => {
     if (window.confirm('Are you sure you want to delete this element?')) {
       onDelete?.(elementId);
     }
-  };
+  }, [onDelete]);
 
-  // Group elements by type
-  const groupedElements = filteredElements.reduce<Record<string, Element[]>>(
-    (acc, element) => {
-      const type = element.type;
-      if (!acc[type]) {
-        acc[type] = [];
-      }
-      acc[type].push(element);
-      return acc;
-    },
-    {}
-  );
+  // Group elements by type (memoized)
+  const groupedElements = useMemo(() => {
+    return filteredElements.reduce<Record<string, Element[]>>(
+      (acc, element) => {
+        const type = element.type;
+        if (!acc[type]) {
+          acc[type] = [];
+        }
+        acc[type].push(element);
+        return acc;
+      },
+      {}
+    );
+  }, [filteredElements]);
 
   return (
     <div className={cn('space-y-4', className)}>
@@ -224,5 +228,5 @@ const ElementsManager = ({
   );
 };
 
-export default ElementsManager;
+export default memo(ElementsManager);
 

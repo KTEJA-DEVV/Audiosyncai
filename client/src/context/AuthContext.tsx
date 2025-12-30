@@ -15,9 +15,12 @@ interface AuthContextType {
   }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  loginWithGoogle: () => void;
+  loginWithGithub: () => void;
+  loginWithSpotify: () => void;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -114,6 +117,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     await authService.logout();
   };
 
+  const loginWithGoogle = (): void => {
+    authService.oauthLogin('google');
+  };
+
+  const loginWithGithub = (): void => {
+    authService.oauthLogin('github');
+  };
+
+  const loginWithSpotify = (): void => {
+    authService.oauthLogin('spotify');
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -124,6 +139,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         register,
         logout,
         refreshUser,
+        loginWithGoogle,
+        loginWithGithub,
+        loginWithSpotify,
       }}
     >
       {children}

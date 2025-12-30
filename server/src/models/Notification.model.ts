@@ -35,6 +35,7 @@ export interface INotification extends Document {
 export interface INotificationModel extends Model<INotification> {
   findByUser(userId: string, options?: { unreadOnly?: boolean }): Promise<INotification[]>;
   markAllAsRead(userId: string): Promise<void>;
+  getUnreadCount(userId: string): Promise<number>;
   createNotification(data: {
     userId: string;
     type: string;
@@ -190,6 +191,13 @@ NotificationSchema.statics.markAllAsRead = async function (
     { userId, isRead: false },
     { isRead: true, readAt: new Date() }
   );
+};
+
+// Static method: Get unread count
+NotificationSchema.statics.getUnreadCount = async function (
+  userId: string
+): Promise<number> {
+  return this.countDocuments({ userId, isRead: false });
 };
 
 // Static method: Create notification

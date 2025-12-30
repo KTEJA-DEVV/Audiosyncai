@@ -1,20 +1,19 @@
 import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import authService from '@/services/authService';
 import { Loader2 } from 'lucide-react';
 
 const AuthCallback = () => {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
-  const token = searchParams.get('token');
 
   useEffect(() => {
     const handleCallback = async () => {
+      // Extract token from URL using authService
+      const token = authService.handleOAuthCallback();
+      
       if (token) {
-        // Store token
-        localStorage.setItem('auth_token', token);
-        
         try {
           // Refresh user data
           await refreshUser();
@@ -29,7 +28,7 @@ const AuthCallback = () => {
     };
 
     handleCallback();
-  }, [token, navigate, refreshUser]);
+  }, [navigate, refreshUser]);
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">

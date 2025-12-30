@@ -1,17 +1,13 @@
 import { Socket } from 'socket.io';
 import { ExtendedError } from 'socket.io/dist/namespace';
-import { verifyToken } from '../utils/jwt';
+import { verifyAccessToken } from '../utils/jwt';
+import User from '../models/User.model';
 
 export interface AuthenticatedSocket extends Socket {
   userId?: string;
   userEmail?: string;
   userRole?: string;
-  id: string;
-  join: (room: string) => void;
-  leave: (room: string) => void;
-  emit: (event: string, ...args: any[]) => boolean;
-  on: (event: string, listener: (...args: any[]) => void) => void;
-  to: (room: string) => any;
+  user?: any; // Full user document
 }
 
 export const socketAuth = async (
@@ -19,19 +15,42 @@ export const socketAuth = async (
   next: (err?: ExtendedError) => void
 ): Promise<void> => {
   try {
-    const token = socket.handshake.auth.token || socket.handshake.headers.authorization?.split(' ')[1];
+    // Extract token from handshake auth or query
+    const token = socket.handshake.auth?.token 
+      || socket.handshake.query?.token as string
+      || socket.handshake.headers.authorization?.split(' ')[1];
 
     if (!token) {
       return next(new Error('Authentication token required'));
     }
 
-    const decoded = verifyToken(token);
+    // Verify token
+    const decoded = verifyAccessToken(token);
+    
+    // Look up user in database
+    const user = await User.findById(decoded.id);
+    if (!user) {
+      return next(new Error('User not found'));
+    }
+
+    // Check if user is active
+    if (!user.isActive) {
+      return next(new Error('User account is inactive'));
+    }
+
+    // Attach user info to socket
     socket.userId = decoded.id;
     socket.userEmail = decoded.email;
     socket.userRole = decoded.role;
+    socket.user = user;
+
+    // Update user online status
+    user.lastLoginAt = new Date();
+    await user.save();
 
     next();
   } catch (error: any) {
+    console.error('Socket authentication error:', error);
     next(new Error('Invalid or expired token'));
   }
 };

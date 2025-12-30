@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
+import config from './config';
 import { connectDatabase } from './config/database';
 import { initializeSocket } from './config/socket';
 import passport from './config/passport';
@@ -16,7 +17,7 @@ dotenv.config();
 
 const app: Express = express();
 const httpServer = createServer(app);
-const PORT = process.env.PORT || 5000;
+const PORT = config.port;
 
 // Initialize Socket.IO
 initializeSocket(httpServer);
@@ -36,14 +37,14 @@ app.use(helmet({
 
 // CORS configuration
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin: config.frontendUrl,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
 // Logging
-if (process.env.NODE_ENV === 'development') {
+if (config.nodeEnv === 'development') {
   app.use(morgan('dev'));
 } else {
   app.use(morgan('combined'));
@@ -75,7 +76,7 @@ const startServer = async (): Promise<void> => {
     // Start HTTP server
     httpServer.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);
-      console.log(`📡 Environment: ${process.env.NODE_ENV || 'development'}`);
+      console.log(`📡 Environment: ${config.nodeEnv}`);
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);

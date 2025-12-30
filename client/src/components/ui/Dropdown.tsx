@@ -71,7 +71,7 @@ const Dropdown = ({ trigger, items, align = 'left', className }: DropdownProps) 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
             className={cn(
               'absolute mt-2 bg-surface border border-border rounded-lg z-[1000] min-w-[160px]',
               align === 'right' ? 'right-0' : 'left-0'

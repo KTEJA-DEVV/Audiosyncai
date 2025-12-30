@@ -42,9 +42,9 @@ const Badge = ({ variant = 'default', size = 'default', children, className }: B
             opacity: [1, 0.5, 1],
           }}
           transition={{
-            duration: 1,
+            duration: 2,
             repeat: Infinity,
-            ease: 'easeInOut',
+            ease: 'easeOut',
           }}
         />
       )}

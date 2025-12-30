@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSocket } from '@/context/SocketContext';
 
 export interface SessionUpdate {
@@ -92,11 +92,14 @@ export const useSessionSocket = (sessionId: string | null) => {
       }
     };
 
+    const timeoutRefs = useRef<NodeJS.Timeout[]>([]);
+
     const handleUserJoined = (event: SessionUserEvent) => {
       if (event.sessionId === sessionId) {
         setUserJoined(event);
         // Clear after animation
-        setTimeout(() => setUserJoined(null), 300);
+        const timeout = setTimeout(() => setUserJoined(null), 300);
+        timeoutRefs.current.push(timeout);
       }
     };
 
@@ -104,7 +107,8 @@ export const useSessionSocket = (sessionId: string | null) => {
       if (event.sessionId === sessionId) {
         setUserLeft(event);
         // Clear after animation
-        setTimeout(() => setUserLeft(null), 300);
+        const timeout = setTimeout(() => setUserLeft(null), 300);
+        timeoutRefs.current.push(timeout);
       }
     };
 
@@ -112,9 +116,11 @@ export const useSessionSocket = (sessionId: string | null) => {
       if (event.sessionId === sessionId) {
         setStatusChange(event);
         // Request update after status change
-        setTimeout(() => requestUpdate(), 100);
+        const timeout1 = setTimeout(() => requestUpdate(), 100);
+        timeoutRefs.current.push(timeout1);
         // Clear after handling
-        setTimeout(() => setStatusChange(null), 500);
+        const timeout2 = setTimeout(() => setStatusChange(null), 500);
+        timeoutRefs.current.push(timeout2);
       }
     };
 
@@ -130,6 +136,11 @@ export const useSessionSocket = (sessionId: string | null) => {
     socket.on('session:status-changed', handleStatusChange);
 
     return () => {
+      // Clear all timeouts
+      timeoutRefs.current.forEach(timeout => clearTimeout(timeout));
+      timeoutRefs.current = [];
+      
+      // Remove all socket listeners
       socket.off('session_state', handleSessionUpdate);
       socket.off('user_joined', handleUserJoined);
       socket.off('user_left', handleUserLeft);

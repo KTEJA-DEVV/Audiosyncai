@@ -277,3 +277,33 @@ export const incrementStat = async (
   }
 };
 
+/**
+ * Increment play count
+ * POST /api/songs/:songId/play
+ */
+export const playSong = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { songId } = req.params;
+
+    await songService.incrementSongStat(songId, 'plays');
+
+    res.json({
+      success: true,
+      message: 'Play count incremented',
+    });
+  } catch (error: any) {
+    if (error.message === 'Song not found') {
+      res.status(404).json({
+        success: false,
+        error: { message: 'Song not found' },
+      });
+      return;
+    }
+    next(error);
+  }
+};
+

@@ -1,7 +1,9 @@
 import axios from 'axios';
+import { getErrorMessage, isUnauthorizedError, isForbiddenError } from '@/utils/errorHandler';
+import config from '@/config';
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: config.apiUrl,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -10,27 +12,48 @@ const api = axios.create({
 
 // Request interceptor to add auth token
 api.interceptors.request.use(
-  (config) => {
+  (config: any) => {
     const token = localStorage.getItem('auth_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
-  (error) => {
+  (error: any) => {
     return Promise.reject(error);
   }
 );
 
 // Response interceptor for error handling
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Handle unauthorized - clear token and redirect
+  (response: any) => response,
+  (error: any) => {
+    // Handle unauthorized - clear token and redirect
+    if (isUnauthorizedError(error)) {
       localStorage.removeItem('auth_token');
-      window.location.href = '/login';
+      // Don't redirect if already on login page
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+      return Promise.reject(error);
     }
+
+    // Handle forbidden
+    if (isForbiddenError(error)) {
+      // Could redirect to home or show error
+      console.error('Forbidden:', getErrorMessage(error));
+      return Promise.reject(error);
+    }
+
+    // Log error for debugging (in development)
+    if (import.meta.env.MODE === 'development') {
+      console.error('API Error:', {
+        message: getErrorMessage(error),
+        status: error.response?.status,
+        url: error.config?.url,
+      });
+    }
+
     return Promise.reject(error);
   }
 );

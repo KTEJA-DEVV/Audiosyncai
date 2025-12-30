@@ -20,9 +20,9 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
     };
 
     const paddings = {
-      sm: 'p-4', // 16px
-      md: 'p-5', // 20px
-      lg: 'p-6', // 24px
+      sm: 'p-3', // 12px
+      md: 'p-4', // 16px
+      lg: 'p-5', // 20px
     };
 
     const content = (

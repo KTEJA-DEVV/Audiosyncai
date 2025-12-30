@@ -4,10 +4,10 @@ import { Button } from '../ui';
 import { cn } from '@/utils/cn';
 
 interface MobileHeaderProps {
-  title: string;
-  showBack?: boolean;
-  backPath?: string;
-  rightAction?: React.ReactNode;
+  title?: string;
+  showBackButton?: boolean;
+  onBack?: () => void;
+  action?: React.ReactNode;
   className?: string;
 }
 
@@ -17,24 +17,24 @@ interface MobileHeaderProps {
  */
 const MobileHeader = ({
   title,
-  showBack = false,
-  backPath,
-  rightAction,
+  showBackButton = false,
+  onBack,
+  action,
   className,
 }: MobileHeaderProps) => {
   const navigate = useNavigate();
   const location = useLocation();
 
   const handleBack = () => {
-    if (backPath) {
-      navigate(backPath);
+    if (onBack) {
+      onBack();
     } else {
       navigate(-1);
     }
   };
 
-  // Show back button if showBack is true or if we're not on the root path
-  const shouldShowBack = showBack || (location.pathname !== '/' && location.pathname !== '/dashboard');
+  // Show back button if showBackButton is true or if we're not on the root path
+  const shouldShowBack = showBackButton || (location.pathname !== '/' && location.pathname !== '/dashboard');
 
   return (
     <header
@@ -59,13 +59,15 @@ const MobileHeader = ({
       </div>
 
       {/* Center: Title */}
-      <h1 className="text-md font-medium text-text-primary text-center flex-1 truncate px-2">
-        {title}
-      </h1>
+      {title && (
+        <h1 className="text-md font-medium text-text-primary text-center flex-1 truncate px-2">
+          {title}
+        </h1>
+      )}
 
       {/* Right: Action */}
       <div className="flex items-center gap-2 flex-shrink-0">
-        {rightAction}
+        {action}
       </div>
     </header>
   );

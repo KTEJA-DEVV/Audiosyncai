@@ -7,6 +7,7 @@ import {
   deleteSong,
   searchSongs,
   incrementStat,
+  playSong,
 } from '../controllers/song.controller';
 import { verifyToken } from '../middleware/auth';
 
@@ -31,6 +32,9 @@ router.patch('/:songId', updateSong);
 
 // Delete song
 router.delete('/:songId', deleteSong);
+
+// Increment play count
+router.post('/:songId/play', playSong);
 
 export default router;
 

@@ -5,6 +5,7 @@ export interface ISong extends Document {
   sessionId?: mongoose.Types.ObjectId; // Optional reference to original session
   title: string;
   description?: string;
+  tag: string; // Unique tag (SYNC-001 format)
   elements: mongoose.Types.ObjectId[]; // Final selected elements
   audioUrl: string; // Final mixed/rendered audio
   waveform?: number[];
@@ -296,6 +297,19 @@ SongSchema.virtual('formattedDuration').get(function () {
 // Virtual: Element count
 SongSchema.virtual('elementCount').get(function () {
   return this.elements.length;
+});
+
+// Pre-save middleware: Generate unique tag if not present
+SongSchema.pre('save', async function (next) {
+  if (!this.tag && this.isNew) {
+    try {
+      const { generateSongTag } = require('../utils/db.utils');
+      this.tag = await generateSongTag('SYNC');
+    } catch (error: any) {
+      return next(error);
+    }
+  }
+  next();
 });
 
 // Pre-save middleware: Validate audio URL

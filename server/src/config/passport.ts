@@ -4,6 +4,7 @@ import { Strategy as GitHubStrategy } from 'passport-github2';
 import { Strategy as SpotifyStrategy } from 'passport-spotify';
 import User from '../models/User.model';
 import { generateToken } from '../utils/jwt';
+import config from './index';
 
 // Serialize user for session
 passport.serializeUser((user: any, done) => {
@@ -20,13 +21,13 @@ passport.deserializeUser(async (id: string, done) => {
 });
 
 // Google OAuth Strategy
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+if (config.oauth.google.clientId && config.oauth.google.clientSecret) {
   passport.use(
     new GoogleStrategy(
       {
-        clientID: process.env.GOOGLE_CLIENT_ID,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: process.env.GOOGLE_CALLBACK_URL || '/api/auth/google/callback',
+        clientID: config.oauth.google.clientId,
+        clientSecret: config.oauth.google.clientSecret,
+        callbackURL: config.oauth.google.callbackUrl,
       },
       async (accessToken, refreshToken, profile, done) => {
         try {
@@ -76,13 +77,13 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
 }
 
 // GitHub OAuth Strategy
-if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
+if (config.oauth.github.clientId && config.oauth.github.clientSecret) {
   passport.use(
     new GitHubStrategy(
       {
-        clientID: process.env.GITHUB_CLIENT_ID,
-        clientSecret: process.env.GITHUB_CLIENT_SECRET,
-        callbackURL: process.env.GITHUB_CALLBACK_URL || '/api/auth/github/callback',
+        clientID: config.oauth.github.clientId,
+        clientSecret: config.oauth.github.clientSecret,
+        callbackURL: config.oauth.github.callbackUrl,
       },
       async (accessToken, refreshToken, profile, done) => {
         try {
@@ -129,13 +130,13 @@ if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
 }
 
 // Spotify OAuth Strategy
-if (process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) {
+if (config.oauth.spotify.clientId && config.oauth.spotify.clientSecret) {
   passport.use(
     new SpotifyStrategy(
       {
-        clientID: process.env.SPOTIFY_CLIENT_ID,
-        clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
-        callbackURL: process.env.SPOTIFY_CALLBACK_URL || '/api/auth/spotify/callback',
+        clientID: config.oauth.spotify.clientId,
+        clientSecret: config.oauth.spotify.clientSecret,
+        callbackURL: config.oauth.spotify.callbackUrl,
       },
       async (accessToken, refreshToken, profile, done) => {
         try {

@@ -85,9 +85,14 @@ export const listSessions = async (
       query.endedAt = { $exists: true };
     }
 
+    // Use select to only fetch needed fields
+    const fields = (req.query.fields as string)?.split(',') || ['title', 'isLive', 'createdAt', 'stats', 'inviteCode'];
+    const selectFields = fields.join(' ');
+    
     const [sessions, total] = await Promise.all([
       Session.find(query)
         .populate('producerId', 'username avatar')
+        .select(selectFields)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)

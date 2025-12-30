@@ -1,6 +1,6 @@
 import { Share2 } from 'lucide-react';
 import { Avatar, Button, Modal } from '../ui';
-import { useState } from 'react';
+import { useState, memo, useCallback } from 'react';
 
 interface Participant {
   id: string;
@@ -20,12 +20,16 @@ interface LiveParticipantsPanelProps {
  * LiveParticipantsPanel - Participants list
  * Calm Tech: Simple list, minimal decoration
  */
-const LiveParticipantsPanel = ({
+const LiveParticipantsPanel = memo(({
   participants,
   inviteCode,
   onInvite,
 }: LiveParticipantsPanelProps) => {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+
+  const handleCopyCode = useCallback(() => {
+    navigator.clipboard.writeText(inviteCode);
+  }, [inviteCode]);
 
   return (
     <div className="h-full flex flex-col bg-surface border-l border-border">
@@ -106,10 +110,7 @@ const LiveParticipantsPanel = ({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  navigator.clipboard.writeText(inviteCode);
-                  // Toast will be handled by parent
-                }}
+                onClick={handleCopyCode}
               >
                 Copy
               </Button>
@@ -122,7 +123,9 @@ const LiveParticipantsPanel = ({
       </Modal>
     </div>
   );
-};
+});
+
+LiveParticipantsPanel.displayName = 'LiveParticipantsPanel';
 
 export default LiveParticipantsPanel;
 
